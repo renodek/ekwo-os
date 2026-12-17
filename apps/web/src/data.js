@@ -122,4 +122,3 @@ export function documentState(doc, asOf = demoToday) {
   if ((doc.due_date ?? doc.document_date) < asOf) return 'overdue';
   return doc.payment_state;
 }
-
