@@ -4,6 +4,8 @@ Ce document est le point de reprise pour Codex sur le VPS. Déployer la branche 
 
 Les abonnements et le webhook FedaPay sont décrits dans le [guide de facturation](BILLING.md). Sur un VPS déjà installé, appliquer `web:init-billing` avant le premier démarrage de cette version. Pour une installation neuve, `web:init` installe aussi le module. Accorder ensuite les droits SQL prévus dans le guide.
 
+Pour le Bénin, le [guide e-MECeF](MECEF.md) décrit les variables privées et la commande de vérification de la machine de test.
+
 ## Ordre de déploiement
 
 1. Identifier le service, son répertoire de travail, son domaine HTTPS et le dossier PostgreSQL concerné. Vérifier l’accès au dépôt et conserver le commit actuellement déployé.
