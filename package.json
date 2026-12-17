@@ -2,7 +2,7 @@
   "name": "ekwo",
   "version": "0.38.0",
   "private": true,
-  "description": "Ekwo OS — open source accounting data infrastructure for Postgres and Supabase.",
+  "description": "Easy Compta — open source accounting data infrastructure for Postgres and Supabase.",
   "license": "AGPL-3.0-only",
   "author": "Ekwo AI",
   "type": "module",
@@ -33,12 +33,22 @@
     "inventory:policies": "node scripts/inventory-policies.mjs",
     "e2e:supabase": "node scripts/e2e-supabase.mjs",
     "release:check": "node scripts/check-trusted-publishing.mjs",
-    "release:publish": "node scripts/publish.mjs"
+    "release:publish": "node scripts/publish.mjs",
+    "web:build": "vite build apps/web",
+    "web:start": "tsx apps/web/server/server.js",
+    "web:init": "tsx apps/web/server/init.js",
+    "web:hash-password": "node apps/web/server/hash-password.js",
+    "web:sync-bank": "tsx apps/web/server/sync-bank.js",
+    "web:init-billing": "tsx apps/web/server/init-billing.js",
+    "web:mecef-status": "node apps/web/server/mecef-status.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.0",
     "@types/node": "^24.0.0",
+    "postgres": "^3.4.9",
+    "tsx": "^4.20.0",
     "typescript": "^5.9.0",
+    "vite": "^8.3.4",
     "vitest": "^5.0.3"
   }
 }

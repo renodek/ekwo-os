@@ -1,5 +1,12 @@
 # AGENTS.md — for an AI agent helping somebody use Ekwo OS
 
+For a self-hosted **Easy Compta Web** deployment, use the
+[deployment and integration handoff](apps/web/DEPLOYMENT.md) and the
+[direct PostgreSQL setup](apps/web/README.md). The web service uses its own
+PostgreSQL connection and local application identity. Deploy the `easy-compta`
+branch and follow the web setup before any upstream installation instructions
+below.
+
 You are an AI agent, and somebody asked you to help them install Ekwo OS
 or keep their accounts with it. This page gives you everything you need to do
 it without guessing. Humans are welcome to read it too.

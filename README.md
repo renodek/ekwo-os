@@ -1,8 +1,12 @@
-# Ekwo OS
+# Easy Compta
 
-**Ekwo** is one place for your whole company — sales, purchases, bank, customers and tax — kept up to date by AI agents, owned by you. Use it on **[Ekwo Cloud](https://cloud.ekwo.ai)**: the web application for your invoices, your bank statements, your VAT returns and the electronic invoices your country uses, in your own instance, with an account opened in a minute. **Ekwo OS** is the free and open source core it runs on: install it on your own Supabase project and own your company data, forever.
+<img src="docs/brand/easy-compta.png" alt="Monogramme Easy Compta" width="120">
 
-Ekwo OS gives you a schema, the rules of each country as data, and the tools — a command line and an MCP server — with which you, your accountant and the AI agent you choose work on the same company data, each with their own access. Ekwo reads any supplier invoice, in any language, with the AI model you choose, and records every transaction once you confirm it. Built and maintained by **Ekwo**. What Ekwo is, and its limits: [DISCLAIMER.md](DISCLAIMER.md).
+[Easy Compta Web](apps/web/README.md) is the self-hosted interface for a direct PostgreSQL connection.
+
+**Ekwo** is one place for your whole company — sales, purchases, bank, customers and tax — kept up to date by AI agents, owned by you. Use it on **[Ekwo Cloud](https://cloud.ekwo.ai)**: the web application for your invoices, your bank statements, your VAT returns and the electronic invoices your country uses, in your own instance, with an account opened in a minute. **Easy Compta** is based on Ekwo OS, the free and open source core it runs on: install it on your own Supabase project and own your company data, forever.
+
+Easy Compta gives you a schema, the rules of each country as data, and the tools — a command line and an MCP server — with which you, your accountant and the AI agent you choose work on the same company data, each with their own access. Ekwo reads any supplier invoice, in any language, with the AI model you choose, and records every transaction once you confirm it. Built and maintained by **Ekwo**. What Ekwo is, and its limits: [DISCLAIMER.md](DISCLAIMER.md).
 
 ![An empty Supabase project, npx ekwo-os init, ekwo status, a company, a sale invoice recorded and its VAT return prepared, for two countries side by side](docs/demo/install.gif)
 

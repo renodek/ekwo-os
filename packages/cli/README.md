@@ -5,7 +5,7 @@ command: the schema, every country pack, the first administrator, the first
 company and its first financial year, with double-entry books from the first
 row. The same command line then keeps the books, as a signed-in person. This
 is the installer and the operator's tool for
-[Ekwo OS](https://github.com/Ekwo-ai/ekwo-os).
+[Easy Compta](https://github.com/renodek/ekwo-os).
 
 ```sh
 npx -y ekwo-os@latest init

@@ -161,7 +161,7 @@ CC0 ([`licenses/CC0-sRGB-profile.txt`](licenses/CC0-sRGB-profile.txt)).
 import { DEFAULT_THEME, renderInvoicePdf } from '@ekwo-ai/invoice-pdf';
 
 await renderInvoicePdf(input, { theme: { accent: '#7A1F2B', typeface: 'elegant', logoPosition: 'right' } });
-// DEFAULT_THEME: { accent: '#1F3A5F', logoPosition: 'left', typeface: 'elegant' }
+// DEFAULT_THEME: { accent: '#122F3C', logoPosition: 'left', typeface: 'elegant' }
 ```
 
 A few fields, all optional, and nothing else, on purpose: they are what a
