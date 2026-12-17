@@ -73,7 +73,7 @@ export async function runStdio(argv: readonly string[], options: StdioOptions = 
   return started;
 }
 
-export const STDIO_HELP = `ekwo-mcp — the Model Context Protocol server for Ekwo OS.
+export const STDIO_HELP = `ekwo-mcp — the Model Context Protocol server for Easy Compta.
 \`ekwo mcp\` of the command line starts the same server, with the same flags.
 
 It speaks MCP over stdio and is started by a client, not by hand. Configure it

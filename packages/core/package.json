@@ -1,7 +1,7 @@
 {
   "name": "@ekwo-ai/core",
   "version": "0.38.0",
-  "description": "TypeScript row types and a typed Supabase client for the Ekwo OS accounting schema.",
+  "description": "TypeScript row types and a typed Supabase client for the Easy Compta accounting schema.",
   "keywords": [
     "accounting",
     "supabase",

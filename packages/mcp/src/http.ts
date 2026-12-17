@@ -26,7 +26,7 @@
  *   - **A person's session on the instance**: the project address, its
  *     publishable key and an access token. Row level security decides, as it
  *     does for that person in a browser.
- *   - **A key of Ekwo OS**: the same two, and a key `create_api_key()` issued.
+ *   - **A key of Easy Compta**: the same two, and a key `create_api_key()` issued.
  *     It travels in `X-Ekwo-Api-Key`, the core's pre-request hook presents it
  *     (decision 0062), and the caller is on the key's one company with the
  *     key's capabilities.
@@ -54,7 +54,7 @@ export interface HttpConnection {
   anonKey: string;
   /** A person's access token on that project. */
   accessToken?: string | undefined;
-  /** A key of Ekwo OS, issued on one company of that project. */
+  /** A key of Easy Compta, issued on one company of that project. */
   apiKey?: string | undefined;
   /**
    * What the person chose for this connection: `autopilot` or `review`, the
@@ -77,7 +77,7 @@ export interface HttpHandlerOptions {
 }
 
 const SURFACE = 'this server';
-const SIGN_IN = 'connect it with a person\'s session or with a key of Ekwo OS';
+const SIGN_IN = 'connect it with a person\'s session or with a key of Easy Compta';
 
 /** A JSON-RPC error on the wire, for the refusals that come before the protocol. */
 function rpcError(status: number, code: number, message: string, id: unknown = null): Response {
@@ -113,8 +113,8 @@ export function checkConnection(connection: HttpConnection): void {
   if (hasToken === hasKey) {
     throw new EkwoMcpError(
       hasToken
-        ? 'two_credentials: a connection acts as a person or as a key of Ekwo OS, never as both at once.'
-        : 'missing_credentials: a connection needs a person\'s access token or a key of Ekwo OS. This server has no identity of its own.',
+        ? 'two_credentials: a connection acts as a person or as a key of Easy Compta, never as both at once.'
+        : 'missing_credentials: a connection needs a person\'s access token or a key of Easy Compta. This server has no identity of its own.',
     );
   }
 }

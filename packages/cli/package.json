@@ -1,7 +1,7 @@
 {
   "name": "ekwo-os",
   "version": "0.38.0",
-  "description": "Install and operate Ekwo OS on your own Supabase project: npx ekwo-os init.",
+  "description": "Install and operate Easy Compta on your own Supabase project: npx ekwo-os init.",
   "keywords": [
     "accounting",
     "supabase",

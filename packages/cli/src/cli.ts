@@ -50,7 +50,7 @@ import {
   CRM_RELATIONSHIP_STATUSES,
   REGISTER_INVITE_ENV,
 } from '@ekwo-ai/core';
-import { bold, cyan, dim, line } from './ui.js';
+import { bold, brand, cyan, dim, line } from './ui.js';
 
 export function version(): string {
   try {
@@ -115,7 +115,7 @@ export const COMMANDS = [
 export type RunDeps = InitDeps & LoginDeps & BooksDeps & ProofDeps & PeppolDeps & McpDeps;
 
 export function help(): string {
-  return `${bold('ekwo')} — install and operate Ekwo OS on a Supabase project you own.
+  return `${brand('Easy Compta')} — install and operate on a Supabase project you own.
 
 ${bold('Usage')}
   npx ekwo-os <command> [options]

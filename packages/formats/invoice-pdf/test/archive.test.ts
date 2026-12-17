@@ -131,12 +131,12 @@ describe('the logo', () => {
 
 describe('the theme', () => {
   it('is sober by default', () => {
-    expect(DEFAULT_THEME).toEqual({ accent: '#1F3A5F', logoPosition: 'left', typeface: 'elegant' });
+    expect(DEFAULT_THEME).toEqual({ accent: '#122F3C', logoPosition: 'left', typeface: 'elegant' });
   });
 
   it('draws the bands in the accent colour, with white text on a dark one and ink on a light one', async () => {
     const dark = await contentOf((await renderInvoicePdf(englishInvoice(), { date })).file);
-    expect(dark).toContain(`${0x1f / 255} ${0x3a / 255} ${0x5f / 255} rg`);
+    expect(dark).toContain(`${0x12 / 255} ${0x2f / 255} ${0x3c / 255} rg`);
     expect(dark).toContain('1 1 1 rg');
     const light = await contentOf((await renderInvoicePdf(englishInvoice(), { date, theme: { accent: '#f2c94c' } })).file);
     expect(light).toContain(`${0xf2 / 255} ${0xc9 / 255} ${0x4c / 255} rg`);

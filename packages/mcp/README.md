@@ -4,7 +4,7 @@ Let an AI agent run your company in your own Postgres: read the ledger, raise
 an invoice, post it, match a payment, prepare the VAT return — **as you**,
 under the row level security of your own installation. This is the
 [Model Context Protocol](https://modelcontextprotocol.io) server for
-[Ekwo OS](https://github.com/Ekwo-ai/ekwo-os).
+[Easy Compta](https://github.com/renodek/ekwo-os).
 
 You reach the same server in two ways.
 

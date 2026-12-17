@@ -12,9 +12,9 @@ import INTER_REGULAR from './fonts/inter-regular.js';
 import { decodeBase64 } from './text.js';
 import type { ExtraFont, InvoiceCredit, InvoiceTheme } from './types.js';
 
-/** A dark slate blue, the elegant pair the package embeds, the logo on the left. */
+/** A dark petrol blue, the elegant pair the package embeds, the logo on the left. */
 export const DEFAULT_THEME = {
-  accent: '#1F3A5F',
+  accent: '#122F3C',
   logoPosition: 'left',
   typeface: 'elegant',
 } as const satisfies Required<Omit<InvoiceTheme, 'font' | 'headingFont'>>;

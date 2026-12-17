@@ -47,6 +47,7 @@ function paint(code: string, text: string): string {
   return useColour() ? `\u001b[${code}m${text}\u001b[0m` : text;
 }
 
+export const brand = (text: string): string => paint('1;38;2;250;233;217;48;2;18;47;60', text);
 export const bold = (text: string): string => paint('1', text);
 export const dim = (text: string): string => paint('2', text);
 export const green = (text: string): string => paint('32', text);
