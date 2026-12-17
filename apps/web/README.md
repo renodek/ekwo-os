@@ -36,7 +36,7 @@ Créer ensuite le rôle SQL du processus web depuis une session `psql` administr
 
 ```sql
 CREATE ROLE easy_compta_web LOGIN NOINHERIT NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS;
-GRANT authenticated TO easy_compta_web;
+GRANT authenticated, easy_compta_billing TO easy_compta_web;
 \password easy_compta_web
 ```
 
@@ -59,7 +59,9 @@ Fournir les variables ci-dessous à `npm run web:start`, par exemple via le fich
 | `EASY_COMPTA_PASSWORD_HASH` | Valeur générée ci-dessus. |
 | `HOST`, `PORT` | Adresse et port d’écoute du serveur, facultatifs. |
 
-Cette version gère un compte de connexion par instance web. Les sessions utilisent un cookie HTTP-only, expirent au bout de huit heures et prennent fin au redémarrage du serveur. Chaque requête SQL agit comme la personne configurée à l’intérieur d’une transaction et reste soumise aux politiques RLS du moteur. Les identifiants PostgreSQL restent sur le serveur.
+Le compte opérateur existant conserve l’administration des tarifs. Les clients s’inscrivent dans leurs propres dossiers et renouvellent leur abonnement via FedaPay. Avant de démarrer une instance PostgreSQL, appliquer le [guide Abonnements et FedaPay](BILLING.md).
+
+Les sessions utilisent un cookie HTTP-only, expirent au bout de huit heures et prennent fin au redémarrage du serveur. Chaque requête SQL agit comme la personne configurée à l’intérieur d’une transaction et reste soumise aux politiques RLS du moteur. Les identifiants PostgreSQL restent sur le serveur.
 
 ## Fonctionnalités et périmètre
 

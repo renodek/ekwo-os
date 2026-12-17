@@ -40,17 +40,27 @@ export async function openPostgres(url, tls) {
       close: () => sql.end({ timeout: 5 }),
       run: (user, operation, readOnly = true) => sql.begin(async (tx) => {
         if (readOnly) await tx`set transaction read only`;
-        await tx`set local role authenticated`;
-        await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: user.id, email: user.email, role: 'authenticated' })}, true),
-          set_config('ekwo.installing', '', true), set_config('statement_timeout', '15000', true),
-          set_config('search_path', ${schema + ', pg_temp'}, true)`;
-        return operation(makeBackend(tx, schema, user.id));
+        return runAs(tx, user, schema, operation);
+      }),
+      billing: (operation) => sql.begin(async (tx) => {
+        await tx`set local role easy_compta_billing`;
+        await tx`set local time zone 'UTC'`;
+        await tx`set local statement_timeout = '15000'`;
+        return operation(tx, (user, action) => runAs(tx, user, schema, action));
       }),
     };
   } catch (error) {
     await sql.end({ timeout: 2 });
     throw error;
   }
+}
+
+async function runAs(tx, user, schema, operation) {
+  await tx`set local role authenticated`;
+  await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: user.id, email: user.email, role: 'authenticated' })}, true),
+    set_config('ekwo.installing', '', true), set_config('statement_timeout', '15000', true),
+    set_config('search_path', ${schema + ', pg_temp'}, true)`;
+  return operation(makeBackend(tx, schema, user.id));
 }
 
 // The HTTP application never accepts SQL, column names or RPC names from requests.

@@ -4,7 +4,8 @@ import { icon } from './icons.js';
 import { demoBackend, demoToday, documentState } from './data.js';
 import { pageSize, today } from './shared.js';
 import { integrationResult, integrationsView } from './integrations.js';
-import { getStatus, getSession, login, remote } from './api.js';
+import { displayAnnual, pricingView, subscriptionView } from './subscription.js';
+import { getStatus, getSession, login, signup, remote } from './api.js';
 import { escape, shortDate, monthName, sections, label, badge, dashboard, table, empty, money } from './views.js';
 
 const app = document.querySelector('#app');
@@ -25,6 +26,33 @@ const state = {
   request: 0, error: '', menu: false, email: '',
 };
 state.company = state.companies[0];
+const billingPage = (page) => ['subscription', 'pricing'].includes(page);
+const allowedPage = (page) => {
+  if (page === 'pricing' && !state.billing?.admin) return state.live ? 'subscription' : 'dashboard';
+  if (page === 'subscription' && !state.live) return 'dashboard';
+  return state.live && !state.billing?.access && !billingPage(page) ? 'subscription' : page;
+};
+const callbackPayment = new URL(location.href).searchParams.get('paiement');
+let billingMessage = '';
+let billingTimer;
+function watchExpiry() {
+  clearTimeout(billingTimer);
+  if (!state.live || !state.billing?.accessUntil || !state.billing.access) return;
+  const wait = Math.max(500, Math.min(86400000, Date.parse(state.billing.accessUntil) - Date.now() + 500));
+  billingTimer = setTimeout(async () => {
+    const email = state.email;
+    try {
+      const billing = await remote.subscription();
+      if (!state.live || state.email !== email) return;
+      const expired = state.billing.access && !billing.access;
+      state.billing = billing;
+      if (expired) {
+        if (dialog.open) dialog.close();
+        route('subscription');
+      } else watchExpiry();
+    } catch { /* The server still checks access on the next request. */ }
+  }, wait);
+}
 const contextGroups = [['PILOTAGE', ['dashboard']], ['GESTION', ['sales', 'purchases', 'bank', 'contacts']], ['COMPTABILITÉ', ['ledger', 'tax', 'reports']], ['SERVICES', ['integrations']]];
 const pageFilters = {
   sales: [['', 'Tous les documents'], ['draft', 'Brouillons'], ['paid', 'Payés'], ['overdue', 'En retard']],
@@ -52,6 +80,8 @@ function shell() {
     ? monthName(date.to)
     : `${shortDate(date.from)} – ${shortDate(date.to)} ${date.to.slice(0, 4)}`;
   const isDocumentPage = ['sales', 'purchases'].includes(state.page);
+  const companyNavigation = state.live && !state.billing?.access ? [] : contextGroups;
+  const groups = state.live ? [...companyNavigation, ['COMPTE', ['subscription', ...(state.billing?.admin ? ['pricing'] : [])]]] : contextGroups;
   app.innerHTML = `
     <a href="#content" class="skip">Aller au contenu</a>
     <aside class="sidebar ${state.menu ? 'expanded' : ''}">
@@ -61,7 +91,7 @@ function shell() {
           ${state.companies.length ? state.companies.map((company) => `<option value="${escape(company.id)}" ${company.id === state.company?.id ? 'selected' : ''}>${escape(company.name)}</option>`).join('') : '<option>Aucun dossier</option>'}
         </select></span>${icon('chevron', 15)}
       </label>
-      <nav aria-label="Navigation principale">${contextGroups.map(([group, routes]) => `
+      <nav aria-label="Navigation principale">${groups.map(([group, routes]) => `
         <div class="nav-group"><p>${group}</p>${routes.map((route) => `<a href="${link(route)}" data-route="${route}" ${route === state.page ? 'aria-current="page"' : ''}>${icon(sections[route][1], 18)}<span>${sections[route][0]}</span></a>`).join('')}</div>`).join('')}</nav>
       <div class="sidebar-bottom">
         <button data-action="connection" class="settings">${icon('settings', 18)} Connexion et compte</button>
@@ -72,14 +102,14 @@ function shell() {
       <header class="topbar">
         <button class="icon-btn menu-button" data-action="menu" aria-label="Navigation" aria-expanded="${state.menu}">${icon('menu')}</button>
         <div class="breadcrumbs"><span>Espace comptable</span><span class="slash">/</span><strong>${title}</strong></div>
-        <div class="top-actions"><button class="search" data-action="search">${icon('search', 17)}<span>Rechercher une rubrique</span><kbd>/</kbd></button>
+        <div class="top-actions">${!state.live || state.billing?.access ? `<button class="search" data-action="search">${icon('search', 17)}<span>Rechercher une rubrique</span><kbd>/</kbd></button>` : ''}
         ${state.live ? '<span class="environment live"><i></i> PostgreSQL</span>' : '<button class="environment" data-action="connection"><i></i> Démonstration</button>'}</div>
       </header>
       <main id="content" tabindex="-1">
         <section class="page-head">
           <div><p class="context">${escape(state.company?.name ?? 'Easy Compta')} <span></span> ${escape(state.company?.currency_code ?? '')}</p><h1>${title}</h1><p>${description}</p></div>
           <div class="page-actions">
-            ${state.page === 'contacts' ? '' : `<button class="secondary date-btn" data-action="period">${icon('calendar', 17)} ${escape(period)} ${icon('chevron', 15)}</button>`}
+            ${state.page === 'contacts' || billingPage(state.page) ? '' : `<button class="secondary date-btn" data-action="period">${icon('calendar', 17)} ${escape(period)} ${icon('chevron', 15)}</button>`}
             ${state.page === 'contacts' && state.company ? `<button class="primary" data-action="contact">${icon('plus', 19)} Nouveau contact</button>` : ''}
             ${state.page === 'dashboard' || isDocumentPage ? `<button class="primary" data-action="draft" ${state.company ? '' : 'disabled'}>${icon('plus', 19)} ${state.page === 'purchases' ? 'Facture fournisseur' : 'Nouvelle facture'}</button>` : ''}
           </div>
@@ -124,7 +154,11 @@ function renderView() {
   const view = app.querySelector('#view');
   if (!view) return;
   view.setAttribute('aria-busy', 'false');
-  if (!state.company) {
+  if (billingPage(state.page) && !state.error) {
+    view.innerHTML = state.page === 'pricing' ? pricingView(state.billing, billingMessage) : subscriptionView(state.billing, billingMessage);
+    return;
+  }
+  if (!state.company && !state.error) {
     view.innerHTML = `<section class="card">${empty('Aucun dossier accessible à ce compte.')}</section>`;
     return;
   }
@@ -161,8 +195,16 @@ async function load() {
   state.data = null;
   state.error = '';
   shell();
-  if (!state.company) return renderView();
+  if (!state.company && !billingPage(state.page)) return renderView();
   try {
+    if (billingPage(state.page)) {
+      const billing = await remote.subscription();
+      if (request !== state.request) return;
+      state.billing = billing;
+      watchExpiry();
+      shell();
+      return renderView();
+    }
     const result = state.page === 'integrations'
       ? state.live ? await remote.integrations(state.company, range()) : {}
       : await state.api.load(state.page, state.company, range(), state.offset, state.filter);
@@ -177,12 +219,13 @@ async function load() {
 
 function route(page, filter = '', currentWork = false) {
   if (currentWork) state.range.normal = periods(asOf()).normal;
-  state.page = page;
+  state.page = allowedPage(page);
+  page = state.page;
   state.filter = filter;
   state.offset = 0;
   state.menu = false;
   if (location.hash !== link(page)) history.pushState(null, '', link(page));
-  load();
+  return load();
 }
 
 function modal(title, contents) {
@@ -200,14 +243,17 @@ const setBusy = (form, busy) => {
   form.querySelectorAll('button').forEach((button) => { button.disabled = busy; });
   form.setAttribute('aria-busy', String(busy));
 };
-const changeSession = ({ api, companies, email, live: isLive }) => {
+const changeSession = ({ api, companies, email, billing, live: isLive }, page = 'dashboard') => {
   state.api = api;
   state.companies = companies;
   state.company = companies[0] ?? null;
   state.live = isLive;
   state.email = email;
+  state.billing = billing;
+  billingMessage = '';
   state.range = periods(asOf());
-  route('dashboard');
+  watchExpiry();
+  return route(page);
 };
 
 async function connection() {
@@ -224,10 +270,20 @@ async function connection() {
     return;
   }
   modal('Connexion PostgreSQL', `<form data-form="login">
-    <p>Connecte-toi avec le compte configuré sur le serveur Easy Compta.</p>
+    <p>Connecte-toi pour retrouver ton entreprise et ton abonnement.</p>
     <label>Adresse e-mail<input name="email" type="email" autocomplete="username" required></label>
     <label>Mot de passe<input name="password" type="password" autocomplete="current-password" maxlength="512" required></label>
-    ${errorLine}<div class="dialog-footer"><button class="primary">Se connecter</button></div></form>`);
+    ${errorLine}<div class="dialog-footer"><button type="button" class="secondary" data-action="signup">Créer un compte</button><button class="primary">Se connecter</button></div></form>`);
+}
+
+function registration() {
+  modal('Créer ton compte', `<form data-form="signup">
+    <p>Crée ton dossier au Bénin et essaie Easy Compta gratuitement pendant 14 jours.</p>
+    <label>Nom de l’entreprise<input name="company" required minlength="2" maxlength="120" autocomplete="organization"></label>
+    <label>Adresse e-mail<input name="email" type="email" maxlength="254" autocomplete="email" required></label>
+    <label>Mot de passe<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="512" required></label>
+    ${errorLine}<div class="dialog-footer"><button type="button" class="secondary" data-action="connection">J’ai déjà un compte</button><button class="primary">Démarrer l’essai</button></div>
+  </form>`);
 }
 
 function periodDialog() {
@@ -246,7 +302,7 @@ function searchDialog() {
   const keywords = { sales: 'factures clients devis avoirs', purchases: 'fournisseurs dépenses', bank: 'relevés rapprochement trésorerie', tax: 'TVA impôts déclaration', ledger: 'écritures grand livre', reports: 'balance rapports' };
   const normalize = (value) => value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
   const populate = () => {
-    const entries = Object.entries(sections).filter(([key, [title]]) => normalize(title + ' ' + (keywords[key] ?? '')).includes(normalize(input.value.trim())));
+    const entries = Object.entries(sections).filter(([key, [title]]) => allowedPage(key) === key && normalize(title + ' ' + (keywords[key] ?? '')).includes(normalize(input.value.trim())));
     dialog.querySelector('#search-results').innerHTML = entries.map(([key, [title, symbol]]) => `<button data-route="${key}">${icon(symbol, 18)} ${title} ${icon('right', 16)}</button>`).join('') || '<p>Aucune rubrique trouvée.</p>';
   };
   input.addEventListener('input', populate);
@@ -390,6 +446,9 @@ document.addEventListener('click', async (event) => {
   if (action === 'period') return periodDialog();
   if (action === 'search') return searchDialog();
   if (action === 'connection') return connection();
+  if (action === 'signup') return registration();
+  if (action === 'checkout') return startCheckout(target);
+  if (action === 'verify-payment') return verifyPayment(target.dataset.payment, target);
   if (action === 'draft') return draftDialog();
   if (action === 'contact') return contactDialog();
   if (action === 'export') return exportCsv();
@@ -511,10 +570,9 @@ dialog.addEventListener('submit', async (event) => {
   }
   setBusy(form, true);
   try {
-    if (kind === 'login') {
-      await login(input);
-      const { companies, email } = await getSession();
-      changeSession({ api: remote, companies, email, live: true });
+    if (kind === 'login' || kind === 'signup') {
+      await (kind === 'signup' ? signup(input) : login(input));
+      await activateSession(await getSession(), 'dashboard');
       dialog.close();
       return;
     }
@@ -553,17 +611,100 @@ dialog.addEventListener('submit', async (event) => {
   }
 });
 
+function showBillingMessage(text) {
+  billingMessage = text;
+  const output = app.querySelector('#billing-message');
+  if (output) {
+    output.textContent = text;
+    output.hidden = false;
+  }
+}
+
+async function startCheckout(button) {
+  button.disabled = true;
+  try {
+    const result = await remote.checkout(button.dataset.plan, Number(button.dataset.amount));
+    location.assign(result.url);
+  } catch (error) {
+    if (error.status === 409) {
+      billingMessage = error.message;
+      await load();
+    } else {
+      showBillingMessage(error.message);
+    }
+    button.disabled = false;
+  }
+}
+
+async function verifyPayment(id, button) {
+  if (button) button.disabled = true;
+  const email = state.email;
+  try {
+    const result = await remote.verifyPayment(id);
+    if (state.email !== email || !state.live) return;
+    state.billing = result.billing;
+    watchExpiry();
+    billingMessage = result.status === 'approved' ? 'Paiement confirmé. Ton accès est à jour.'
+      : result.status === 'pending' ? 'Paiement en attente de confirmation par FedaPay.'
+      : 'Le paiement est refusé, annulé ou remboursé. Tu peux choisir une autre formule ou réessayer.';
+    if (state.page === 'subscription') {
+      shell();
+      renderView();
+    }
+  } catch (error) {
+    if (state.email === email && state.page === 'subscription') showBillingMessage(error.message);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function activateSession(sessionData, requestedPage) {
+  const url = new URL(location.href);
+  const returned = callbackPayment && url.searchParams.has('paiement');
+  await changeSession({ ...sessionData, api: remote, live: true }, returned ? 'subscription' : requestedPage);
+  if (returned) {
+    url.searchParams.delete('paiement');
+    url.searchParams.delete('id');
+    url.searchParams.delete('status');
+    url.hash = 'subscription';
+    history.replaceState(null, '', url);
+    await verifyPayment(callbackPayment);
+  }
+}
+
+window.addEventListener('subscription-expired', () => {
+  if (!state.live || !state.billing?.access) return;
+  state.billing.access = false;
+  state.billing.state = 'expired';
+  if (dialog.open) dialog.close();
+  route('subscription');
+});
+app.addEventListener('input', (event) => {
+  if (event.target.id === 'monthly-price') app.querySelector('#annual-price').textContent = displayAnnual(Number(event.target.value));
+});
+app.addEventListener('submit', async (event) => {
+  const form = event.target;
+  if (!form.matches('[data-pricing]')) return;
+  event.preventDefault();
+  setBusy(form, true);
+  try {
+    state.billing = await remote.price(Number(fields(form).monthly));
+    billingMessage = 'Tarifs mis à jour.';
+    if (state.page === 'pricing') renderView();
+  } catch (error) { showBillingMessage(error.message); }
+  finally { if (form.isConnected) setBusy(form, false); }
+});
+
 document.addEventListener('keydown', (event) => {
-  if (event.key === '/' && !dialog.open && !event.target.matches('input, textarea, select')) {
+  if (event.key === '/' && (!state.live || state.billing?.access) && !dialog.open && !event.target.matches('input, textarea, select')) {
     event.preventDefault();
     searchDialog();
   }
 });
 window.addEventListener('hashchange', () => { if (currentPage() !== state.page) route(currentPage()); });
-state.page = currentPage();
-await load();
+const requestedPage = currentPage();
+state.page = allowedPage(requestedPage);
 const status = await getStatus().catch(() => ({ configured: false }));
-if (status.configured) {
-  const session = await getSession().catch(() => null);
-  if (session) changeSession({ ...session, api: remote, live: true });
-}
+const session = status.configured ? await getSession().catch(() => null) : null;
+if (session) await activateSession(session, requestedPage);
+else await load();

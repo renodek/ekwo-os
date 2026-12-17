@@ -3,8 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { connect, scalar } from '../../../packages/cli/src/sql.ts';
 import { appliedVersions, applyMigration, applyMigrations, ensureHistory, listMigrations } from '../../../packages/cli/src/migrations.ts';
 import { applySeed, listSeeds } from '../../../packages/cli/src/seeds.ts';
-import { useSocleSchema } from '../../../packages/cli/src/socle.ts';
+import { socleSchemaOf, useSocleSchema } from '../../../packages/cli/src/socle.ts';
 import { bootstrap } from '../../../packages/cli/src/bootstrap.ts';
+import { installBilling } from './billing-install.js';
 
 const env = process.env;
 const databaseUrl = env.EASY_COMPTA_ADMIN_DATABASE_URL;
@@ -23,6 +24,8 @@ if (!databaseUrl || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(adminUs
 const db = await connect(databaseUrl);
 try {
   await db.query('select pg_advisory_lock(241027, 4512)');
+  // A role reused across databases can inherit an ekwo-first search path.
+  if (await socleSchemaOf(db) === 'public') await db.exec('set search_path = public, pg_temp');
   const identity = await scalar(db, "select to_regnamespace('auth') is null or to_regclass('auth.easy_compta_local_identity') is not null");
   if (!identity) throw new Error('Le schéma auth existant est géré par une autre installation.');
   await db.transaction(async (tx) => {
@@ -58,6 +61,7 @@ try {
     await tx.query("select ekwo.enable_module($1, 'einvoicing') where not ekwo.module_enabled($1, 'einvoicing')", [dossier.companyId]);
     await tx.exec('update instance set schema_version = ekwo_schema_version() where id = 1');
   });
+  await installBilling(db, env.EASY_COMPTA_MONTHLY_XOF);
   console.log(`Dossier ${company} prêt · ${result.applied.length} migration(s) appliquée(s).`);
 } finally {
   await db.close();

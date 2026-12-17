@@ -1,9 +1,11 @@
 import { createServer } from 'node:http';
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { createBilling } from './billing.js';
+import { fedaPay } from './fedapay.js';
 import { openPostgres } from './sql.js';
 import { postgresBooks } from './books.js';
 import { accountingAssistant, filingAction, integrationStatus, invoiceAction, syncBank } from './integrations.js';
@@ -18,13 +20,15 @@ const cookieName = 'easy_compta';
 const sessionLife = 8 * 60 * 60 * 1000;
 const sessions = new Map();
 const attemptWindow = 15 * 60 * 1000;
-let attempts = { count: 0, reset: 0 };
+const attempts = new Map();
 let db;
+let billing;
 let account;
 let origin;
 
 if (settings.EASY_COMPTA_DATABASE_URL) {
-  account = { id: settings.EASY_COMPTA_USER_ID, email: settings.EASY_COMPTA_USER_EMAIL };
+  account = { id: settings.EASY_COMPTA_USER_ID, email: settings.EASY_COMPTA_USER_EMAIL?.trim().toLowerCase(),
+    passwordHash: settings.EASY_COMPTA_PASSWORD_HASH };
   const [salt, hash, ...extra] = (settings.EASY_COMPTA_PASSWORD_HASH ?? '').split(':');
   origin = new URL(settings.EASY_COMPTA_ORIGIN);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
@@ -34,9 +38,13 @@ if (settings.EASY_COMPTA_DATABASE_URL) {
       || origin.href !== origin.origin + '/') {
     throw new Error('Paramètres de connexion Easy Compta incomplets ou invalides.');
   }
-  account.salt = Buffer.from(salt, 'hex');
-  account.hash = Buffer.from(hash, 'hex');
+  const provider = fedaPay(settings);
   db = await openPostgres(settings.EASY_COMPTA_DATABASE_URL, settings.EASY_COMPTA_PG_TLS);
+  billing = createBilling(db, provider, origin, account, settings.FEDAPAY_MODE || 'sandbox');
+  try { await billing.ready(); } catch {
+    await db.close();
+    throw new Error('Prépare la facturation avec web:init-billing et accorde le rôle easy_compta_billing au serveur web.');
+  }
 }
 
 const digest = (value) => createHash('sha256').update(value).digest('hex');
@@ -53,18 +61,44 @@ function requestToken(request) {
   const value = (request.headers.cookie ?? '').split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix))?.slice(prefix.length);
   return value && /^[a-f0-9]{64}$/.test(value) ? digest(value) : null;
 }
+async function rawBody(request) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > 65536) throw problem(413, 'Requête trop volumineuse.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
 async function body(request) {
   if (request.headers['content-type']?.split(';')[0] !== 'application/json') throw problem(415, 'Contenu JSON attendu.');
-  let text = '';
-  for await (const chunk of request) {
-    text += chunk;
-    if (text.length > 32768) throw problem(413, 'Requête trop volumineuse.');
-  }
+  const raw = await rawBody(request);
   try {
-    const result = JSON.parse(text);
+    const result = JSON.parse(raw);
     if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error();
     return result;
   } catch { throw problem(400, 'Requête invalide.'); }
+}
+function throttle(key, limit, now) {
+  const current = attempts.get(key);
+  if (current && now < current.reset) {
+    if (++current.count > limit) throw problem(429, 'Trop de tentatives. Réessaie dans quelques minutes.');
+    return;
+  }
+  if (attempts.size >= 4096) {
+    for (const [name, entry] of attempts) if (entry.reset <= now) attempts.delete(name);
+    if (attempts.size >= 4096) throw problem(429, 'Trop de tentatives. Réessaie dans quelques minutes.');
+  }
+  attempts.set(key, { count: 1, reset: now + attemptWindow });
+}
+function session(response, user, now, previous) {
+  if (previous) sessions.delete(previous);
+  for (const [key, stored] of sessions) if (stored.expiry <= now) sessions.delete(key);
+  if (sessions.size >= 10000) sessions.delete(sessions.keys().next().value);
+  const value = randomBytes(32).toString('hex');
+  sessions.set(digest(value), { user, expiry: now + sessionLife });
+  return respond(response, 200, { email: user.email }, { 'Set-Cookie': cookie(value, sessionLife / 1000) });
 }
 function validDate(date) {
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
@@ -112,37 +146,64 @@ async function api(request, response, url) {
   const method = request.method;
   if (path === '/api/status' && method === 'GET') return respond(response, 200, { configured: Boolean(db), integrations: db ? integrationStatus : {} });
   if (!db) throw problem(503, 'La connexion PostgreSQL doit être configurée sur le serveur Easy Compta.');
+  if (path === '/api/fedapay/webhook' && method === 'POST') {
+    await billing.webhook(await rawBody(request), request.headers['x-fedapay-signature']);
+    return respond(response, 200, { received: true });
+  }
   if (method !== 'GET' && request.headers.origin !== origin.origin) throw problem(403, 'Origine de la requête refusée.');
   const now = Date.now();
   const token = requestToken(request);
+  const address = request.socket.remoteAddress;
+  if (path === '/api/signup' && method === 'POST') {
+    throttle('signup:' + address, 12, now);
+    return session(response, await billing.signup(await body(request)), now, token);
+  }
   if (path === '/api/login' && method === 'POST') {
-    if (attempts.reset <= now) attempts = { count: 0, reset: now + attemptWindow };
-    if (attempts.count >= 10) throw problem(429, 'Trop de tentatives. Réessaie dans quelques minutes.');
-    attempts.count++;
+    throttle('login:' + address, 120, now);
     const { email, password } = await body(request);
+    const name = typeof email === 'string' && email.length <= 254 ? email.trim().toLowerCase() : '';
     const secret = typeof password === 'string' && password.length <= 512 ? password : '';
-    const valid = timingSafeEqual(scryptSync(secret, account.salt, 64), account.hash);
-    if (!valid || !secret || typeof email !== 'string' || email.trim().toLowerCase() !== account.email.toLowerCase()) throw problem(401, 'Identifiants incorrects.');
-    attempts.count = 0;
-    for (const [key, expiry] of sessions) if (expiry <= now) sessions.delete(key);
-    while (sessions.size >= 64) sessions.delete(sessions.keys().next().value);
-    const value = randomBytes(32).toString('hex');
-    sessions.set(digest(value), now + sessionLife);
-    return respond(response, 200, { email: account.email }, { 'Set-Cookie': cookie(value, sessionLife / 1000) });
+    const limitKey = 'account:' + address + ':' + name;
+    throttle(limitKey, 12, now);
+    const user = await billing.login(name, secret);
+    if (!user) throw problem(401, 'Identifiants incorrects.');
+    attempts.delete(limitKey);
+    return session(response, user, now, token);
   }
   if (path === '/api/logout' && method === 'POST') {
     if (token) sessions.delete(token);
     return respond(response, 200, {}, { 'Set-Cookie': cookie('', 0) });
   }
-  if (!token || (sessions.get(token) ?? 0) <= now) throw problem(401, 'Connecte-toi à ton dossier.');
+  const stored = token && sessions.get(token);
+  if (!stored || stored.expiry <= now) throw problem(401, 'Connecte-toi à ton dossier.');
+  const { user } = stored;
+  if (path === '/api/subscription' && method === 'GET') return respond(response, 200, await billing.summary(user, true));
+  if (path === '/api/admin/pricing' && method === 'POST') {
+    const { monthly } = await body(request);
+    return respond(response, 200, await billing.setPrice(user, monthly));
+  }
+  if (path === '/api/subscription/checkout' && method === 'POST') {
+    const result = await billing.checkout(user, await body(request));
+    if (result.retry) throw problem(502, 'Le lien de paiement est temporairement indisponible. Réessaie pour reprendre la même commande.');
+    return respond(response, 200, result);
+  }
+  if (path === '/api/subscription/reconcile' && method === 'POST') {
+    const { id } = await body(request);
+    if (typeof id !== 'string' || !uuid.test(id)) throw problem(400, 'Paiement invalide.');
+    return respond(response, 200, await billing.reconcile(user, id));
+  }
+  if (path === '/api/companies' && method === 'GET') {
+    const companies = await db.run(user, (backend) => postgresBooks(backend).companies());
+    return respond(response, 200, { companies, email: user.email, billing: await billing.summary(user) });
+  }
+  if (!await billing.allowed(user.id)) throw problem(402, 'Renouvelle ton abonnement pour accéder aux fonctionnalités comptables.');
   const integrating = method === 'POST' && path === '/api/integrations';
   const mutating = method === 'POST' && (integrating || ['/api/drafts', '/api/rehearse', '/api/post', '/api/contacts'].includes(path));
   const input = mutating ? await body(request) : null;
 
-  const result = await db.run(account, async (backend) => {
+  const result = await db.run(user, async (backend) => {
     const books = postgresBooks(backend);
     const companies = await books.companies();
-    if (path === '/api/companies' && method === 'GET') return { companies, email: account.email };
     const company = companies.find((row) => row.id === url.searchParams.get('company'));
     if (!company) throw problem(404, 'Dossier introuvable.');
     if (method === 'GET' && path === '/api/integration-options') {

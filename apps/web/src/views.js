@@ -39,6 +39,8 @@ export const sections = {
   ledger: ['Journal', 'book', 'Consulte les lignes des écritures comptabilisées.'],
   tax: ['Fiscalité', 'tax', 'Lis les cases calculées par le moteur à partir du journal.'],
   reports: ['Balance', 'chart', 'Vérifie les mouvements et soldes par compte.'],
+  subscription: ['Abonnement', 'wallet', 'Gère ton accès à Easy Compta et retrouve tes paiements.'],
+  pricing: ['Tarification', 'settings', 'Définis le prix des nouvelles souscriptions.'],
   integrations: ['Intégrations', 'settings', 'Synchronise les relevés, transmets les documents et interroge les chiffres.'],
 };
 

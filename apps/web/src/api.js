@@ -5,14 +5,22 @@ async function request(path, params, data) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
   });
   const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(result.error), { status: response.status });
+  if (!response.ok) {
+    if (response.status === 402) window.dispatchEvent(new Event('subscription-expired'));
+    throw Object.assign(new Error(result.error), { status: response.status });
+  }
   return result;
 }
 
 export const getStatus = () => request('status');
 export const login = (credentials) => request('login', {}, credentials);
+export const signup = (data) => request('signup', {}, data);
 export const getSession = () => request('companies');
 export const remote = {
+  subscription: () => request('subscription'),
+  checkout: (plan, amount) => request('subscription/checkout', {}, { plan, amount }),
+  verifyPayment: (id) => request('subscription/reconcile', {}, { id }),
+  price: (monthly) => request('admin/pricing', {}, { monthly }),
   integrations: (company, range) => request('integration-options', { company: company.id, ...range }),
   integrate: (company, range, data) => request('integrations', { company: company.id, ...range }, data),
   signOut: () => request('logout', {}, {}),

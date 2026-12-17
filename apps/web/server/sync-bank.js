@@ -1,5 +1,6 @@
 import { openPostgres } from './sql.js';
 import { syncBank } from './integrations.js';
+import { createBilling } from './billing.js';
 import { postgresBooks } from './books.js';
 
 const env = process.env;
@@ -18,6 +19,8 @@ start.setUTCDate(start.getUTCDate() - days + 1);
 const range = { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) };
 const db = await openPostgres(env.EASY_COMPTA_DATABASE_URL, env.EASY_COMPTA_PG_TLS);
 try {
+  const billing = createBilling(db, null, null, user, env.FEDAPAY_MODE || 'sandbox');
+  if (!await billing.allowed(user.id)) throw new Error('La synchronisation bancaire nécessite un abonnement ou un essai actif.');
   for (const id of accounts) {
     try {
       const count = await db.run(user, async (backend) => {
