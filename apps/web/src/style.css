@@ -203,3 +203,17 @@ dialog input, dialog select { height: 38px; display: block; width: 100%; margin-
   .chart-space { padding-left: 10px; padding-right: 10px; }
   .chart-card .legend { flex-wrap: wrap; }
 }
+
+.integration-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+.integration-panel .card-head { justify-content: start; }
+.integration-panel .currency { margin-left: auto; }
+.integration-body { padding: 2px 17px 17px; }
+.integration-body label { display: block; font-size: .77rem; font-weight: 650; margin-bottom: 9px; }
+.integration-body input, .integration-body select, .integration-body textarea {
+  display: block; width: 100%; min-height: 37px; margin-top: 5px; padding: 6px 8px;
+  font: inherit; color: var(--petrol); background: #fff; border: 1px solid var(--border); border-radius: 6px;
+}
+.integration-body p { color: var(--muted); font-size: .75rem; margin-bottom: 9px; }
+.integration-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.integration-body output:not(:empty) { display: block; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; margin-top: 10px; background: #f6efe6; border-radius: 6px; font-size: .8rem; }
+@media (max-width: 820px) { .integration-grid { grid-template-columns: 1fr; } }

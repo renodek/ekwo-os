@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { openPostgres } from './sql.js';
 import { postgresBooks } from './books.js';
+import { accountingAssistant, filingAction, integrationStatus, invoiceAction, syncBank } from './integrations.js';
 
 const settings = process.env;
 const dist = fileURLToPath(new URL('../dist', import.meta.url));
@@ -109,7 +110,7 @@ function draftInput(data, company) {
 async function api(request, response, url) {
   const path = url.pathname;
   const method = request.method;
-  if (path === '/api/status' && method === 'GET') return respond(response, 200, { configured: Boolean(db) });
+  if (path === '/api/status' && method === 'GET') return respond(response, 200, { configured: Boolean(db), integrations: db ? integrationStatus : {} });
   if (!db) throw problem(503, 'La connexion PostgreSQL doit être configurée sur le serveur Easy Compta.');
   if (method !== 'GET' && request.headers.origin !== origin.origin) throw problem(403, 'Origine de la requête refusée.');
   const now = Date.now();
@@ -134,7 +135,8 @@ async function api(request, response, url) {
     return respond(response, 200, {}, { 'Set-Cookie': cookie('', 0) });
   }
   if (!token || (sessions.get(token) ?? 0) <= now) throw problem(401, 'Connecte-toi à ton dossier.');
-  const mutating = method === 'POST' && ['/api/drafts', '/api/rehearse', '/api/post', '/api/contacts'].includes(path);
+  const integrating = method === 'POST' && path === '/api/integrations';
+  const mutating = method === 'POST' && (integrating || ['/api/drafts', '/api/rehearse', '/api/post', '/api/contacts'].includes(path));
   const input = mutating ? await body(request) : null;
 
   const result = await db.run(account, async (backend) => {
@@ -143,6 +145,31 @@ async function api(request, response, url) {
     if (path === '/api/companies' && method === 'GET') return { companies, email: account.email };
     const company = companies.find((row) => row.id === url.searchParams.get('company'));
     if (!company) throw problem(404, 'Dossier introuvable.');
+    if (method === 'GET' && path === '/api/integration-options') {
+      const dates = range(url.searchParams);
+      const accounts = await backend.isolated((read) => read.select({ table: 'bank_accounts', columns: ['id', 'name'],
+        where: [{ column: 'company_id', op: 'eq', value: company.id }, { column: 'active', op: 'eq', value: true }],
+        order: [{ column: 'name' }] })).catch(() => []);
+      const sales = await backend.isolated((read) => postgresBooks(read).documents(company, dates, 0, [
+        { column: 'doc_type', op: 'in', value: ['sale_invoice', 'sale_credit_note'] },
+        { column: 'state', op: 'eq', value: 'posted' },
+      ])).catch(() => ({ rows: [] }));
+      return { accounts, sales: sales.rows, moreSales: Boolean(sales.more), availability: integrationStatus };
+    }
+    if (integrating) {
+      const action = input.action;
+      if (action === 'bank-sync' && uuid.test(input.id ?? '')) return syncBank(backend, company, input.id, range(url.searchParams));
+      if (['invoice-issue', 'invoice-send', 'invoice-status'].includes(action) && uuid.test(input.id ?? '')) {
+        return invoiceAction(backend, company, input.id, action.slice(8));
+      }
+      if (['tax-prepare', 'tax-send', 'tax-status'].includes(action)) {
+        return filingAction(backend, company, range(url.searchParams), action.slice(4));
+      }
+      if (action === 'assistant' && typeof input.question === 'string' && input.question.trim() && input.question.length <= 2000) {
+        return accountingAssistant(backend, company, range(url.searchParams), input.question.trim());
+      }
+      throw problem(400, 'Vérifie l’action et les données saisies.');
+    }
     if (path === '/api/view' && method === 'GET') {
       const page = url.searchParams.get('page');
       const offset = Number(url.searchParams.get('offset') ?? 0);
@@ -158,14 +185,20 @@ async function api(request, response, url) {
     }
     if (method === 'POST' && path === '/api/drafts') return { id: await books.create(company, draftInput(input, company)) };
     if (method === 'POST' && path === '/api/contacts') {
-      const { client_ref, name, contact_type, email, phone } = input;
+      const { client_ref, name, contact_type, email, phone, country, address_line1, postal_code, city } = input;
       if (!uuid.test(client_ref ?? '') || typeof name !== 'string' || !name.trim() || name.length > 160
           || !['customer', 'supplier', 'both', 'other'].includes(contact_type)
           || (email && (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))
-          || (phone && (typeof phone !== 'string' || phone.length > 50))) {
+          || (phone && (typeof phone !== 'string' || phone.length > 50))
+          || (country && (typeof country !== 'string' || !/^[A-Za-z]{2}$/.test(country)))
+          || [[address_line1, 160], [postal_code, 24], [city, 100]].some(([value, max]) =>
+            value && (typeof value !== 'string' || value.length > max))) {
         throw problem(400, 'Vérifie les coordonnées du contact.');
       }
-      return books.createContact(company, { client_ref, name: name.trim(), contact_type, email: email || null, phone: phone || null });
+      return books.createContact(company, {
+        client_ref, name: name.trim(), contact_type, email: email || null, phone: phone || null,
+        country: country?.toUpperCase() || null, address_line1: address_line1 || null, postal_code: postal_code || null, city: city || null,
+      });
     }
     if (mutating) {
       if (!uuid.test(input.id ?? '')) throw problem(400, 'Document invalide.');

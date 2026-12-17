@@ -39,6 +39,7 @@ export const sections = {
   ledger: ['Journal', 'book', 'Consulte les lignes des écritures comptabilisées.'],
   tax: ['Fiscalité', 'tax', 'Lis les cases calculées par le moteur à partir du journal.'],
   reports: ['Balance', 'chart', 'Vérifie les mouvements et soldes par compte.'],
+  integrations: ['Intégrations', 'settings', 'Synchronise les relevés, transmets les documents et interroge les chiffres.'],
 };
 
 export function dashboard(data, company, documentTable) {

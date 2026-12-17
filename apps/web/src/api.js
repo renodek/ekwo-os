@@ -13,6 +13,8 @@ export const getStatus = () => request('status');
 export const login = (credentials) => request('login', {}, credentials);
 export const getSession = () => request('companies');
 export const remote = {
+  integrations: (company, range) => request('integration-options', { company: company.id, ...range }),
+  integrate: (company, range, data) => request('integrations', { company: company.id, ...range }, data),
   signOut: () => request('logout', {}, {}),
   load: (page, company, range, offset, filter) => request('view', { page, company: company.id, ...range, offset, filter }),
   createContact: (company, input) => request('contacts', { company: company.id }, input),

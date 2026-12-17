@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { connect, scalar } from '../../../packages/cli/src/sql.ts';
-import { applyMigrations, ensureHistory, listMigrations } from '../../../packages/cli/src/migrations.ts';
+import { appliedVersions, applyMigration, applyMigrations, ensureHistory, listMigrations } from '../../../packages/cli/src/migrations.ts';
 import { applySeed, listSeeds } from '../../../packages/cli/src/seeds.ts';
 import { useSocleSchema } from '../../../packages/cli/src/socle.ts';
 import { bootstrap } from '../../../packages/cli/src/bootstrap.ts';
@@ -35,6 +35,11 @@ try {
   const migrations = await listMigrations(relative('supabase/migrations'));
   await ensureHistory(db);
   const result = await applyMigrations(db, migrations);
+  const moduleMigrations = await listMigrations(relative('modules/einvoicing/supabase/migrations'));
+  const done = new Set(await appliedVersions(db));
+  for (const migration of moduleMigrations) {
+    if (!done.has(migration.version)) await applyMigration(db, migration);
+  }
   for (const seed of [...all.filter(({ file }) => file.startsWith('00_') || file === '05_framework_generic.sql'), countryFile]) {
     await applySeed(db, seed);
   }
@@ -43,12 +48,14 @@ try {
     await tx.query('insert into auth.users (id, email) values ($1, $2) on conflict (id) do nothing', [adminUserId, email]);
     const storedEmail = await scalar(tx, 'select email from auth.users where id = $1', [adminUserId]);
     if (storedEmail !== email) throw new Error('Cet UUID correspond déjà à un autre compte local.');
-    await bootstrap(tx, {
+    const dossier = await bootstrap(tx, {
       organization: company, company, country, adminUserId, fiscalYearStart,
       fiscalYear: Number(fiscalYearStart.slice(0, 4)), chartCode: env.EASY_COMPTA_CHART_CODE,
       language: env.EASY_COMPTA_LANGUAGE, territory: env.EASY_COMPTA_TERRITORY,
       returnPeriod: env.EASY_COMPTA_RETURN_PERIOD,
     });
+    await tx.exec("select ekwo.module_functions_follow_the_socle('einvoicing')");
+    await tx.query("select ekwo.enable_module($1, 'einvoicing') where not ekwo.module_enabled($1, 'einvoicing')", [dossier.companyId]);
     await tx.exec('update instance set schema_version = ekwo_schema_version() where id = 1');
   });
   console.log(`Dossier ${company} prêt · ${result.applied.length} migration(s) appliquée(s).`);

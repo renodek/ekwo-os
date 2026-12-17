@@ -37,7 +37,8 @@
     "web:build": "vite build apps/web",
     "web:start": "tsx apps/web/server/server.js",
     "web:init": "tsx apps/web/server/init.js",
-    "web:hash-password": "node apps/web/server/hash-password.js"
+    "web:hash-password": "node apps/web/server/hash-password.js",
+    "web:sync-bank": "tsx apps/web/server/sync-bank.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.0",

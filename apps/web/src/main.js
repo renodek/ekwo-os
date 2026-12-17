@@ -3,6 +3,7 @@ import logo from '../../../docs/brand/easy-compta.png';
 import { icon } from './icons.js';
 import { demoBackend, demoToday, documentState } from './data.js';
 import { pageSize, today } from './shared.js';
+import { integrationResult, integrationsView } from './integrations.js';
 import { getStatus, getSession, login, remote } from './api.js';
 import { escape, shortDate, monthName, sections, label, badge, dashboard, table, empty, money } from './views.js';
 
@@ -24,7 +25,7 @@ const state = {
   request: 0, error: '', menu: false, email: '',
 };
 state.company = state.companies[0];
-const contextGroups = [['PILOTAGE', ['dashboard']], ['GESTION', ['sales', 'purchases', 'bank', 'contacts']], ['COMPTABILITÉ', ['ledger', 'tax', 'reports']]];
+const contextGroups = [['PILOTAGE', ['dashboard']], ['GESTION', ['sales', 'purchases', 'bank', 'contacts']], ['COMPTABILITÉ', ['ledger', 'tax', 'reports']], ['SERVICES', ['integrations']]];
 const pageFilters = {
   sales: [['', 'Tous les documents'], ['draft', 'Brouillons'], ['paid', 'Payés'], ['overdue', 'En retard']],
   purchases: [['', 'Tous les documents'], ['draft', 'Brouillons'], ['paid', 'Payés'], ['overdue', 'En retard']],
@@ -132,6 +133,10 @@ function renderView() {
     return;
   }
   const data = state.data;
+  if (state.page === 'integrations') {
+    view.innerHTML = integrationsView(data, state.range, state.live);
+    return;
+  }
   if (state.page === 'dashboard') {
     view.innerHTML = dashboard(data, state.company, documentsTable);
     return;
@@ -158,7 +163,9 @@ async function load() {
   shell();
   if (!state.company) return renderView();
   try {
-    const result = await state.api.load(state.page, state.company, range(), state.offset, state.filter);
+    const result = state.page === 'integrations'
+      ? state.live ? await remote.integrations(state.company, range()) : {}
+      : await state.api.load(state.page, state.company, range(), state.offset, state.filter);
     if (request !== state.request) return;
     state.data = result;
   } catch (error) {
@@ -255,6 +262,10 @@ function contactDialog() {
       <label>Type<select name="contact_type">${['customer', 'supplier', 'both', 'other'].map((type) => option(type, label[type])).join('')}</select></label>
       <label>Adresse e-mail<input name="email" type="email" maxlength="254"></label>
       <label>Téléphone<input name="phone" type="tel" maxlength="50"></label>
+      <label>Adresse<input name="address_line1" maxlength="160" autocomplete="address-line1"></label>
+      <label>Code postal<input name="postal_code" maxlength="24" autocomplete="postal-code"></label>
+      <label>Ville<input name="city" maxlength="100" autocomplete="address-level2"></label>
+      <label>Code pays (ISO)<input name="country" maxlength="2" pattern="[A-Za-z]{2}" value="${escape(state.company?.country ?? '')}" autocomplete="country"></label>
     </div>${errorLine}<div class="dialog-footer"><button class="primary">Enregistrer le contact</button></div>
   </form>`);
 }
@@ -436,6 +447,33 @@ document.addEventListener('click', async (event) => {
     } finally {
       if (dialog.firstElementChild === current) setBusy(dialog, false);
     }
+  }
+});
+
+app.addEventListener('submit', async (event) => {
+  const form = event.target;
+  if (!form.matches('[data-integration]')) return;
+  event.preventDefault();
+  const action = event.submitter?.value;
+  if (!action || !state.live) return;
+  const confirmation = {
+    'invoice-send': 'Transmettre cette facture au prestataire configuré ?',
+    'tax-send': 'Déposer la déclaration préparée pour cette période ?',
+  };
+  if (confirmation[action] && !window.confirm(confirmation[action])) return;
+  const { from, to, ...input } = fields(form);
+  const company = state.company;
+  const dates = from && to ? { from, to } : state.range.normal;
+  const output = form.parentElement.querySelector('output');
+  const enabled = [...form.querySelectorAll('button:not(:disabled)')];
+  enabled.forEach((item) => { item.disabled = true; });
+  output.textContent = 'Opération en cours…';
+  try {
+    output.textContent = integrationResult(action, await remote.integrate(company, dates, { ...input, action }));
+  } catch (error) {
+    output.textContent = error.message;
+  } finally {
+    enabled.forEach((item) => { item.disabled = false; });
   }
 });
 

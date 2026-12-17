@@ -8,7 +8,8 @@ const identifier = (name) => {
 const selected = (name) => name.endsWith('::text')
   ? `${identifier(name.slice(0, -6))}::text as ${identifier(name.slice(0, -6))}`
   : identifier(name);
-const operators = { eq: '=', gte: '>=', lte: '<=', lt: '<' };
+const jsonArgs = new Set(['p_document', 'p_lines', 'p_file', 'p_source', 'p_violations', 'p_detail']);
+const operators = { eq: '=', neq: '<>', gte: '>=', lte: '<=', lt: '<' };
 const calendarColumns = new Set(['document_date', 'due_date', 'transaction_date', 'entry_date', 'month', 'period_from', 'period_to', 'valid_from', 'valid_to']);
 
 export async function openPostgres(url, tls) {
@@ -54,16 +55,16 @@ export async function openPostgres(url, tls) {
 
 // The HTTP application never accepts SQL, column names or RPC names from requests.
 function makeBackend(tx, schema, id) {
-  const qualified = (name) => `${identifier(schema)}.${identifier(name)}`;
-  async function queryFunction(name, args, page) {
+  const qualified = (name, namespace = schema) => `${identifier(namespace)}.${identifier(name)}`;
+  async function queryFunction(name, args, namespace, page) {
     const entries = Object.entries(args);
-    const params = entries.map(([key, value]) => key === 'p_document' || key === 'p_lines' ? tx.json(value) : value);
+    const params = entries.map(([key, value]) => jsonArgs.has(key) && value !== null ? tx.json(value) : value);
     const named = entries.map(([key], index) => {
-      const cast = key === 'p_document' || key === 'p_lines' ? '::jsonb' : key === 'p_journal_ids' ? '::uuid[]' : '';
+      const cast = jsonArgs.has(key) ? '::jsonb' : key === 'p_journal_ids' ? '::uuid[]' : '';
       return `${identifier(key)} => $${index + 1}${cast}`;
     });
-    const call = `${qualified(name)}(${named.join(', ')})`;
-    const scalar = ['create_document', 'rehearse_post_document'].includes(name);
+    const call = `${qualified(name, namespace)}(${named.join(', ')})`;
+    const scalar = ['create_document', 'rehearse_post_document', 'has_capability', 'periodic_return_code'].includes(name);
     let statement = scalar ? `select ${call} as result` : `select * from ${call}`;
     if (name === 'journal_book') {
       statement += ' order by entry_date, journal_code, entry_number, entry_id, line_sequence, entry_line_id';
@@ -80,7 +81,7 @@ function makeBackend(tx, schema, id) {
     mode: 'postgres',
     actingAs: id,
     isolated: (action) => tx.savepoint((savepoint) => action(makeBackend(savepoint, schema, id))),
-    async select({ table, columns, where = [], order = [], limit, offset }) {
+    async select({ table, columns, where = [], order = [], limit, offset, schema: namespace }) {
       const params = [];
       const bind = (value) => '$' + params.push(value);
       const conditions = where.map(({ column, op, value }) => {
@@ -90,7 +91,7 @@ function makeBackend(tx, schema, id) {
         if (!Object.hasOwn(operators, op)) throw new Error('Filtre SQL interne inconnu.');
         return `${field} ${operators[op]} ${bind(value)}`;
       });
-      let statement = `select ${columns.map(selected).join(', ')} from ${qualified(table)}`;
+      let statement = `select ${columns.map(selected).join(', ')} from ${qualified(table, namespace)}`;
       if (conditions.length) statement += ' where ' + conditions.join(' and ');
       if (order.length) statement += ' order by ' + order.map(({ column, ascending }) => identifier(column) + (ascending === false ? ' desc' : ' asc')).join(', ');
       if (limit != null) statement += ' limit ' + bind(limit);
@@ -104,8 +105,12 @@ function makeBackend(tx, schema, id) {
       const query = `insert into ${qualified(table)} (${fields}) values (${placeholders}) returning ${columns.map(selected).join(', ')}`;
       return tx.unsafe(query, entries.map(([, value]) => value));
     },
-    rpc: (name, args) => queryFunction(name, args),
-    rpcPage: async (name, args, _schema, page) => ({ rows: await queryFunction(name, args, page), total: null }),
+    rpc: (name, args, namespace) => queryFunction(name, args, namespace),
+    rpcPage: async (name, args, namespace, page) => ({ rows: await queryFunction(name, args, namespace, page), total: null }),
+    async lock(key) {
+      const [row] = await tx`select pg_try_advisory_xact_lock(hashtextextended(${key}, 0)) as acquired`;
+      return row.acquired;
+    },
   };
 }
 
