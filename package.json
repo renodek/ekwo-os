@@ -40,7 +40,8 @@
     "web:hash-password": "node apps/web/server/hash-password.js",
     "web:sync-bank": "tsx apps/web/server/sync-bank.js",
     "web:init-billing": "tsx apps/web/server/init-billing.js",
-    "web:mecef-status": "node apps/web/server/mecef-status.js"
+    "web:mecef-status": "node apps/web/server/mecef-status.js",
+    "web:init-mecef": "tsx apps/web/server/migrate-mecef.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.0",

@@ -17,6 +17,8 @@ export const login = (credentials) => request('login', {}, credentials);
 export const signup = (data) => request('signup', {}, data);
 export const getSession = () => request('companies');
 export const remote = {
+  mecef: (company, id, data) => request('mecef', { company: company.id, id }, data),
+  mecefPdf: (company, id) => '/api/mecef/pdf?' + new URLSearchParams({ company: company.id, id }),
   subscription: () => request('subscription'),
   checkout: (plan, amount) => request('subscription/checkout', {}, { plan, amount }),
   verifyPayment: (id) => request('subscription/reconcile', {}, { id }),

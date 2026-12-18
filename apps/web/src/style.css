@@ -235,3 +235,8 @@ dialog input, dialog select { height: 38px; display: block; width: 100%; margin-
 .pricing-card form p strong { color: var(--petrol); margin-left: 5px; }
 .dialog-footer { gap: 8px; flex-wrap: wrap; }
 @media (max-width: 620px) { .billing-plans { grid-template-columns: minmax(0, 1fr); } }
+
+.mecef-result { padding: 12px 0; }
+.mecef-result h3 { margin: 0 0 8px; font-size: 1rem; }
+.mecef-result code { overflow-wrap: anywhere; }
+.mecef-line legend { max-width: 100%; overflow-wrap: anywhere; }

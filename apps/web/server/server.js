@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createBilling } from './billing.js';
 import { fedaPay } from './fedapay.js';
+import { makeMecefWorkflow, sandboxMecefSettings } from './mecef-workflow.js';
 import { openPostgres } from './sql.js';
 import { postgresBooks } from './books.js';
 import { accountingAssistant, filingAction, integrationStatus, invoiceAction, syncBank } from './integrations.js';
@@ -23,6 +24,7 @@ const attemptWindow = 15 * 60 * 1000;
 const attempts = new Map();
 let db;
 let billing;
+let mecef;
 let account;
 let origin;
 
@@ -39,7 +41,9 @@ if (settings.EASY_COMPTA_DATABASE_URL) {
     throw new Error('Paramètres de connexion Easy Compta incomplets ou invalides.');
   }
   const provider = fedaPay(settings);
+  const mecefSettings = sandboxMecefSettings(settings);
   db = await openPostgres(settings.EASY_COMPTA_DATABASE_URL, settings.EASY_COMPTA_PG_TLS);
+  mecef = makeMecefWorkflow(db, mecefSettings);
   billing = createBilling(db, provider, origin, account, settings.FEDAPAY_MODE || 'sandbox');
   try { await billing.ready(); } catch {
     await db.close();
@@ -197,6 +201,20 @@ async function api(request, response, url) {
     return respond(response, 200, { companies, email: user.email, billing: await billing.summary(user) });
   }
   if (!await billing.allowed(user.id)) throw problem(402, 'Renouvelle ton abonnement pour accéder aux fonctionnalités comptables.');
+  if (/^\/api\/mecef(?:\/pdf)?$/.test(path)) {
+    const company = url.searchParams.get('company') ?? '';
+    const document = url.searchParams.get('id') ?? '';
+    if (!uuid.test(company) || !uuid.test(document)) throw problem(400, 'Document invalide.');
+    if (path === '/api/mecef/pdf' && method === 'GET') {
+      const rendered = await mecef.pdf(user, company, document);
+      response.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store',
+        'Content-Disposition': 'attachment; filename="easy-compta-mecef-test.pdf"' });
+      return response.end(rendered.file);
+    }
+    if (path === '/api/mecef' && method === 'GET') return respond(response, 200, await mecef.context(user, company, document));
+    if (path === '/api/mecef' && method === 'POST') return respond(response, 200, await mecef.action(user, company, document, await body(request)));
+    throw problem(405, 'Méthode refusée.');
+  }
   const integrating = method === 'POST' && path === '/api/integrations';
   const mutating = method === 'POST' && (integrating || ['/api/drafts', '/api/rehearse', '/api/post', '/api/contacts'].includes(path));
   const input = mutating ? await body(request) : null;
@@ -215,12 +233,14 @@ async function api(request, response, url) {
         { column: 'doc_type', op: 'in', value: ['sale_invoice', 'sale_credit_note'] },
         { column: 'state', op: 'eq', value: 'posted' },
       ])).catch(() => ({ rows: [] }));
-      return { accounts, sales: sales.rows, moreSales: Boolean(sales.more), availability: integrationStatus };
+      return { accounts, sales: sales.rows, moreSales: Boolean(sales.more),
+        country: company.country, availability: { ...integrationStatus, mecef: mecef.available(company) } };
     }
     if (integrating) {
       const action = input.action;
       if (action === 'bank-sync' && uuid.test(input.id ?? '')) return syncBank(backend, company, input.id, range(url.searchParams));
       if (['invoice-issue', 'invoice-send', 'invoice-status'].includes(action) && uuid.test(input.id ?? '')) {
+        if (company.country === 'BJ') throw problem(422, 'Ouvre la facture de vente et utilise le parcours e-MECeF du Bénin.');
         return invoiceAction(backend, company, input.id, action.slice(8));
       }
       if (['tax-prepare', 'tax-send', 'tax-status'].includes(action)) {
@@ -242,23 +262,26 @@ async function api(request, response, url) {
     if (method === 'GET' && path === '/api/document') {
       const id = url.searchParams.get('id');
       if (!uuid.test(id ?? '')) throw problem(400, 'Document invalide.');
-      return books.detail(company, id);
+      const result = await books.detail(company, id);
+      return { ...result, mecef: mecef.available(company) && ['posted', 'cancelled'].includes(result.doc.state)
+        && ['sale_invoice', 'sale_credit_note'].includes(result.doc.doc_type) };
     }
     if (method === 'POST' && path === '/api/drafts') return { id: await books.create(company, draftInput(input, company)) };
     if (method === 'POST' && path === '/api/contacts') {
-      const { client_ref, name, contact_type, email, phone, country, address_line1, postal_code, city } = input;
+      const { client_ref, name, contact_type, email, phone, country, address_line1, postal_code, city, tax_number } = input;
       if (!uuid.test(client_ref ?? '') || typeof name !== 'string' || !name.trim() || name.length > 160
           || !['customer', 'supplier', 'both', 'other'].includes(contact_type)
           || (email && (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))
           || (phone && (typeof phone !== 'string' || phone.length > 50))
           || (country && (typeof country !== 'string' || !/^[A-Za-z]{2}$/.test(country)))
+          || (tax_number && (typeof tax_number !== 'string' || tax_number.length > 40))
           || [[address_line1, 160], [postal_code, 24], [city, 100]].some(([value, max]) =>
             value && (typeof value !== 'string' || value.length > max))) {
         throw problem(400, 'Vérifie les coordonnées du contact.');
       }
       return books.createContact(company, {
         client_ref, name: name.trim(), contact_type, email: email || null, phone: phone || null,
-        country: country?.toUpperCase() || null, address_line1: address_line1 || null, postal_code: postal_code || null, city: city || null,
+        tax_number: tax_number?.trim() || null, country: country?.toUpperCase() || null, address_line1: address_line1 || null, postal_code: postal_code || null, city: city || null,
       });
     }
     if (mutating) {

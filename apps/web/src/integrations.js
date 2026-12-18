@@ -15,7 +15,7 @@ function options(items, name) {
 }
 
 export function integrationsView(data, periods, live) {
-  const { accounts = [], sales = [], availability = {}, moreSales } = data;
+  const { accounts = [], sales = [], availability = {}, moreSales, country } = data;
   const dateInputs = (period) => `<div class="form-grid"><label>Du<input name="from" type="date" value="${escape(period.from)}" required></label>
       <label>Au<input name="to" type="date" value="${escape(period.to)}" required></label></div>`;
   const form = (fields, actions) => `<form data-integration>${fields}<div class="integration-actions">${actions}</div></form>`;
@@ -23,7 +23,9 @@ export function integrationsView(data, periods, live) {
     ${panel('bank', 'Synchronisation bancaire', 'Importer les relevés disponibles pour un compte.', availability.bank,
       form(`<label>Compte bancaire<select name="id" required>${options(accounts, (row) => row.name)}</select></label>` + dateInputs(periods.normal),
         button('bank-sync', 'Synchroniser', !availability.bank || !accounts.length, true)))}
-    ${panel('file', 'Facturation électronique', 'Générer le fichier réglementaire, le transmettre et suivre son statut.', availability.invoice,
+    ${country === 'BJ' ? panel('file', 'Facturation normalisée e-MECeF', 'Bac à sable de la DGI du Bénin.', availability.mecef,
+      '<button class="secondary" data-route="sales">' + icon('right', 16) + ' Ouvrir les ventes</button>') :
+      panel('file', 'Facturation électronique', 'Générer le fichier réglementaire, le transmettre et suivre son statut.', availability.invoice,
       form(`<label>Facture de vente<select name="id" required>${options(sales, (row) =>
         (row.number ?? label[row.doc_type]) + ' · ' + (row.contact_name ?? shortDate(row.document_date)))}</select></label>
         ${moreSales ? '<p>Les 25 factures les plus récentes de la période sont proposées. Affine la période pour retrouver une facture plus ancienne.</p>' : ''}`,

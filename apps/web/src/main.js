@@ -5,6 +5,7 @@ import { demoBackend, demoToday, documentState } from './data.js';
 import { pageSize, today } from './shared.js';
 import { integrationResult, integrationsView } from './integrations.js';
 import { displayAnnual, pricingView, subscriptionView } from './subscription.js';
+import { fiscalChoices, mecefPanel, paymentRow } from './mecef.js';
 import { getStatus, getSession, login, signup, remote } from './api.js';
 import { escape, shortDate, monthName, sections, label, badge, dashboard, table, empty, money } from './views.js';
 
@@ -318,6 +319,7 @@ function contactDialog() {
       <label>Type<select name="contact_type">${['customer', 'supplier', 'both', 'other'].map((type) => option(type, label[type])).join('')}</select></label>
       <label>Adresse e-mail<input name="email" type="email" maxlength="254"></label>
       <label>Téléphone<input name="phone" type="tel" maxlength="50"></label>
+      <label>Identifiant fiscal<input name="tax_number" maxlength="40"></label>
       <label>Adresse<input name="address_line1" maxlength="160" autocomplete="address-line1"></label>
       <label>Code postal<input name="postal_code" maxlength="24" autocomplete="postal-code"></label>
       <label>Ville<input name="city" maxlength="100" autocomplete="address-level2"></label>
@@ -330,7 +332,9 @@ let composition = null;
 const option = (id, name) => `<option value="${escape(id)}">${escape(name)}</option>`;
 function lineEditor(config) {
   const side = config.type === 'sale_invoice' ? 'sale' : 'purchase';
-  const accounts = config.options.accounts.filter((row) => row.internal_group === (side === 'sale' ? 'income' : 'expense') || (side === 'purchase' && row.internal_group === 'asset'));
+  const accounts = config.options.accounts.filter((row) => row.internal_group === (side === 'sale' ? 'income' : 'expense')
+    || (side === 'purchase' && row.internal_group === 'asset')
+    || (side === 'sale' && config.company.country === 'BJ' && row.account_type === 'liability_current'));
   const taxes = config.options.taxes.filter((row) => [side, 'both'].includes(row.applies_to));
   return `<fieldset class="invoice-line"><legend>Ligne de facture</legend>
     <label class="line-title">Libellé<input name="name" required maxlength="256" placeholder="Prestation ou article"></label>
@@ -404,8 +408,57 @@ function renderDetail(confirmed = false) {
     ${lines.length ? table(['Libellé', 'Quantité', 'Prix HT'], lines.map((row) => [plain(row.name), plain(row.quantity), safeMoney(row.unit_price, doc.currency_code)])) : ''}
     ${confirmed ? `<p class="strip">Simulation réussie. Confirme la comptabilisation de cette facture.</p>
       ${rehearsal.length ? table(['Compte', 'Débit', 'Crédit'], rehearsal.map((row) => [plain(row.account_code ?? row.account_id), safeMoney(row.debit), safeMoney(row.credit)])) : ''}` : ''}
+    ${detail.mecef ? '<div class="dialog-footer"><button class="secondary" data-action="mecef-open">Facture normalisée e-MECeF</button></div>' : ''}
     ${errorLine}${invoice && doc.state === 'draft' ? `<div class="dialog-footer">
       <button class="primary" data-action="${confirmed ? 'post' : 'rehearse'}">${confirmed ? 'Confirmer la comptabilisation' : 'Simuler la comptabilisation'}</button></div>` : ''}`);
+}
+
+let mecefView = null;
+function renderMecef(context) {
+  mecefView = context;
+  modal('Facture normalisée e-MECeF', mecefPanel(context, detail.doc, detail.api.mecefPdf(detail.company, detail.id)));
+}
+async function showMecef() {
+  const selected = detail;
+  modal('Facture normalisée e-MECeF', '<p>Chargement de la demande…</p>');
+  const current = dialog.firstElementChild;
+  try {
+    const context = await selected.api.mecef(selected.company, selected.id);
+    if (dialog.open && dialog.firstElementChild === current) renderMecef(context);
+  } catch (error) {
+    if (dialog.open && dialog.firstElementChild === current) modal('Facture normalisée e-MECeF', `<p role="alert">${escape(error.message)}</p>`);
+  }
+}
+async function runMecef(action, choices) {
+  const confirmation = {
+    submit: 'Envoyer cette demande à la machine e-MECeF de test ?',
+    confirm: 'Confirmer définitivement cette facture sur la machine de test ?',
+    cancel: 'Annuler cette demande de facture sur la machine de test ?',
+    credit: 'Comptabiliser un avoir intégral dans le dossier ?',
+  }[action];
+  if (confirmation && !window.confirm(confirmation)) return;
+  const current = dialog.firstElementChild;
+  const selected = detail;
+  setBusy(dialog, true);
+  try {
+    const result = await selected.api.mecef(selected.company, selected.id, { action, uid: action === 'recover' ? dialog.querySelector('[data-mecef-recover]')?.value : mecefView.attempt?.uid, choices });
+    if (!dialog.open || dialog.firstElementChild !== current) return;
+    if (action === 'credit') {
+      toast('Avoir intégral comptabilisé.');
+      await showDocument(result.documentId);
+      return;
+    }
+    if (action === 'inspect') renderMecef({ ...mecefView, attempt: result });
+    else await showMecef();
+  } catch (error) {
+    if (dialog.open && dialog.firstElementChild === current) {
+      const output = dialog.querySelector('[data-mecef-error]');
+      output.textContent = error.message;
+      output.hidden = false;
+    }
+  } finally {
+    if (dialog.firstElementChild === current) setBusy(dialog, false);
+  }
 }
 
 function exportCsv() {
@@ -443,6 +496,14 @@ document.addEventListener('click', async (event) => {
   }
   if (id) return showDocument(id);
   if (action === 'close') return dialog.close();
+  if (action === 'mecef-open') return showMecef();
+  if (action === 'mecef-command') return runMecef(target.dataset.mecefCommand);
+  if (action === 'mecef-add-payment') {
+    const rows = dialog.querySelector('[data-mecef-payments]');
+    if (rows.children.length < 10) rows.insertAdjacentHTML('beforeend', paymentRow('', '', true));
+    return;
+  }
+  if (action === 'mecef-remove-payment') return target.closest('.mecef-payment').remove();
   if (action === 'period') return periodDialog();
   if (action === 'search') return searchDialog();
   if (action === 'connection') return connection();
@@ -538,6 +599,11 @@ app.addEventListener('submit', async (event) => {
 
 document.addEventListener('change', (event) => {
   const target = event.target;
+  if (target.name === 'role' && target.form?.dataset.form === 'mecef') {
+    const line = target.closest('.mecef-line');
+    line.querySelector('[name=target]').closest('label').hidden = target.value !== 'specific';
+    line.querySelector('[name=group]').closest('label').hidden = ['specific', 'aib'].includes(target.value);
+  }
   if (target.id === 'company') {
     state.company = state.companies.find((company) => company.id === target.value);
     state.offset = 0;
@@ -559,6 +625,7 @@ dialog.addEventListener('submit', async (event) => {
   event.preventDefault();
   const input = fields(form);
   const kind = form.dataset.form;
+  if (kind === 'mecef') return runMecef('submit', fiscalChoices(form));
   if (kind === 'period') {
     if (input.from > input.to || (Date.parse(input.to) - Date.parse(input.from)) / 86400000 > 1096) {
       return formError(form, 'Vérifie les dates. La période peut couvrir jusqu’à trois ans.');

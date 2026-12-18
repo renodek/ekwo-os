@@ -101,7 +101,7 @@ export function postgresBooks(backend) {
       const scope = scoped(company.id);
       const [contacts, accounts, taxes] = await Promise.all([
         read('contacts', ['id', 'name', 'contact_type'], [scope, eq('active', true), { column: 'merged_into', op: 'is', value: null }], { order: [{ column: 'name' }] }),
-        read('accounts', ['id', 'code', 'name', 'internal_group'], [scope, eq('deprecated', false)], { order: [{ column: 'code' }] }),
+        read('accounts', ['id', 'code', 'name', 'internal_group', 'account_type'], [scope, eq('deprecated', false)], { order: [{ column: 'code' }] }),
         read('taxes', ['id', 'code', 'name', 'applies_to'], [scope, eq('active', true)], { order: [{ column: 'code' }] }),
       ]);
       return { contacts, accounts, taxes };
