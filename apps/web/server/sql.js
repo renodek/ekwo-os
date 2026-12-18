@@ -60,7 +60,7 @@ async function runAs(tx, user, schema, operation) {
   await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: user.id, email: user.email, role: 'authenticated' })}, true),
     set_config('ekwo.installing', '', true), set_config('statement_timeout', '15000', true),
     set_config('search_path', ${schema + ', pg_temp'}, true)`;
-  return operation(makeBackend(tx, schema, user.id));
+  return operation(makeBackend(tx, schema, user.id), tx);
 }
 
 // The HTTP application never accepts SQL, column names or RPC names from requests.

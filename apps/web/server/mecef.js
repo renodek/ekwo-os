@@ -88,13 +88,16 @@ export function mecefTestClient(token, fetcher = fetch) {
 
 const normalizeNim = (value) => typeof value === 'string' ? value.replace(/\s/g, '').toUpperCase() : '';
 
-export async function mecefTestStatus(client, expectedNim) {
+export async function mecefTestStatus(client, expectedNim, expectedIfu) {
   const expected = normalizeNim(expectedNim);
   if (!/^[A-Z0-9]{10}$/.test(expected)) throw new MecefError('Indique le NIM attendu dans EASY_COMPTA_MECEF_TEST_NIM.');
   const [info, pending] = await Promise.all([client.info(), client.pending()]);
   if (info.status !== true || pending.status !== true) throw new MecefError('La DGI indique que l’API de test est indisponible.');
-  if (normalizeNim(info.nim) !== expected || normalizeNim(pending.nim) !== expected) {
+  if (normalizeNim(info.nim) !== expected || normalizeNim(pending.nim ?? pending.nime) !== expected) {
     throw new MecefError('Le jeton ne correspond pas à la machine de test attendue.');
+  }
+  if (expectedIfu && (info.ifu !== expectedIfu || pending.ifu !== expectedIfu)) {
+    throw new MecefError('L’IFU du jeton e-MECeF est différent de l’IFU du dossier de test.');
   }
   if (!Number.isSafeInteger(pending.pendingRequestsCount) || pending.pendingRequestsCount < 0) {
     throw new MecefError('Le statut e-MECeF ne fournit pas un nombre de demandes valide.');

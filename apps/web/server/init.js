@@ -6,6 +6,7 @@ import { applySeed, listSeeds } from '../../../packages/cli/src/seeds.ts';
 import { socleSchemaOf, useSocleSchema } from '../../../packages/cli/src/socle.ts';
 import { bootstrap } from '../../../packages/cli/src/bootstrap.ts';
 import { installBilling } from './billing-install.js';
+import { installMecef } from './init-mecef.js';
 
 const env = process.env;
 const databaseUrl = env.EASY_COMPTA_ADMIN_DATABASE_URL;
@@ -62,6 +63,7 @@ try {
     await tx.exec('update instance set schema_version = ekwo_schema_version() where id = 1');
   });
   await installBilling(db, env.EASY_COMPTA_MONTHLY_XOF);
+  await installMecef(db);
   console.log(`Dossier ${company} prêt · ${result.applied.length} migration(s) appliquée(s).`);
 } finally {
   await db.close();
