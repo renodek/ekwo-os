@@ -1,10 +1,11 @@
 import { icon } from './icons.js';
+import { helpButton } from './help.js';
 import { escape, label, shortDate } from './views.js';
 
-function panel(symbol, title, hint, ready, form) {
+function panel(topic, symbol, title, hint, ready, form) {
   return `<section class="card integration-panel"><header class="card-head"><span class="tile peach">${icon(symbol)}</span>
     <div><h2>${title}</h2><p>${hint}</p></div><span class="currency">${ready ? 'Connecteur configuré' : 'Connecteur à configurer'}</span></header>
-    <div class="integration-body">${form}<output aria-live="polite"></output></div></section>`;
+    <div class="integration-body">${form}<output aria-live="polite"></output>${helpButton(topic, `Aide · ${title}`)}</div></section>`;
 }
 
 function button(action, title, disabled, primary = false) {
@@ -20,22 +21,22 @@ export function integrationsView(data, periods, live) {
       <label>Au<input name="to" type="date" value="${escape(period.to)}" required></label></div>`;
   const form = (fields, actions) => `<form data-integration>${fields}<div class="integration-actions">${actions}</div></form>`;
   return `<div class="integration-grid">
-    ${panel('bank', 'Synchronisation bancaire', 'Importer les relevés disponibles pour un compte.', availability.bank,
+    ${panel('bank-sync', 'bank', 'Synchronisation bancaire', 'Importer les relevés disponibles pour un compte.', availability.bank,
       form(`<label>Compte bancaire<select name="id" required>${options(accounts, (row) => row.name)}</select></label>` + dateInputs(periods.normal),
         button('bank-sync', 'Synchroniser', !availability.bank || !accounts.length, true)))}
-    ${country === 'BJ' ? panel('file', 'Facturation normalisée e-MECeF', 'Bac à sable de la DGI du Bénin.', availability.mecef,
+    ${country === 'BJ' ? panel('mecef', 'file', 'Facturation normalisée e-MECeF', 'Bac à sable de la DGI du Bénin.', availability.mecef,
       '<button class="secondary" data-route="sales">' + icon('right', 16) + ' Ouvrir les ventes</button>') :
-      panel('file', 'Facturation électronique', 'Générer le fichier réglementaire, le transmettre et suivre son statut.', availability.invoice,
+      panel('e-invoice', 'file', 'Facturation électronique', 'Générer le fichier réglementaire, le transmettre et suivre son statut.', availability.invoice,
       form(`<label>Facture de vente<select name="id" required>${options(sales, (row) =>
         (row.number ?? label[row.doc_type]) + ' · ' + (row.contact_name ?? shortDate(row.document_date)))}</select></label>
         ${moreSales ? '<p>Les 25 factures les plus récentes de la période sont proposées. Affine la période pour retrouver une facture plus ancienne.</p>' : ''}`,
         button('invoice-issue', 'Générer le fichier', !live || !sales.length) +
         button('invoice-send', 'Transmettre', !availability.invoice || !sales.length, true) +
         button('invoice-status', 'Actualiser le statut', !availability.invoice || !sales.length)))}
-    ${panel('tax', 'Transmission des déclarations', 'Figer les cases de la déclaration puis consulter les réponses du service.', availability.tax,
+    ${panel('tax-filing', 'tax', 'Transmission des déclarations', 'Figer les cases de la déclaration puis consulter les réponses du service.', availability.tax,
       form(dateInputs(periods.tax), button('tax-prepare', 'Préparer', !live) +
         button('tax-send', 'Transmettre', !availability.tax, true) + button('tax-status', 'Actualiser le statut', !availability.tax)))}
-    ${panel('chart', 'Assistant comptable IA', 'Interroger les agrégats et les cases de déclaration du dossier.', availability.ai,
+    ${panel('assistant', 'chart', 'Assistant comptable IA', 'Interroger les agrégats et les cases de déclaration du dossier.', availability.ai,
       form(`<label>Question<textarea name="question" maxlength="2000" rows="4" required placeholder="Quels sont les chiffres clés de cette période ?"></textarea></label>
         <p>Période du tableau de bord. Le modèle configuré reçoit la question et les résultats des lectures qu’il demande.</p>`,
         button('assistant', 'Poser la question', !availability.ai, true)))}

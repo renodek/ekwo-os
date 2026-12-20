@@ -154,6 +154,7 @@ dialog { width: min(650px, calc(100vw - 24px)); max-height: 90dvh; margin: auto;
 dialog::backdrop { background: #08212b88; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .dialog-head h2 { font-size: 1.35rem; }
+.dialog-actions { display: flex; align-items: center; gap: 6px; }
 dialog p { margin: 0 0 10px; color: var(--muted); font-size: .85rem; }
 dialog label { display: block; margin-bottom: 10px; font-size: .75rem; font-weight: 650; }
 dialog input, dialog select { height: 38px; display: block; width: 100%; margin-top: 4px; padding: 5px 7px; border: 1px solid #d9d3ca; border-radius: 6px; color: var(--petrol); background: #fff; }
@@ -240,3 +241,27 @@ dialog input, dialog select { height: 38px; display: block; width: 100%; margin-
 .mecef-result h3 { margin: 0 0 8px; font-size: 1rem; }
 .mecef-result code { overflow-wrap: anywhere; }
 .mecef-line legend { max-width: 100%; overflow-wrap: anywhere; }
+
+.help-trigger { white-space: nowrap; }
+.integration-body > .help-trigger { margin-top: 10px; }
+[data-form="mecef"] > .help-trigger { margin-bottom: 10px; }
+.help-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 16px; }
+.help-tools label { flex: 1 1 220px; margin: 0; }
+.help-tools input[type="search"] { font-size: 1rem; }
+.help-tools button { min-height: 38px; }
+#help-content h3 { margin: 0 0 8px; font-size: 1.1rem; }
+#help-content h4 { margin: 0 0 8px; font-size: .9rem; }
+#help-content section + section { margin-top: 18px; }
+#help-content ol { margin: 12px 0 18px; padding-inline-start: 1.5rem; }
+#help-content ol li { padding-inline-start: 4px; margin-bottom: 9px; font-size: .91rem; line-height: 1.55; }
+.help-links { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.help-links button {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 40px;
+  padding: 8px 10px; border: 0; border-radius: 6px; background: #f6f1e8; color: var(--petrol); text-align: start;
+}
+.help-links button:hover { background: var(--sand); }
+@media (max-width: 420px) {
+  .topbar .help-trigger { padding-inline: 7px; }
+  .top-actions { gap: 5px; }
+}
+@media (max-width: 360px) { .topbar .breadcrumbs { display: none; } }

@@ -14,6 +14,8 @@ npm run web:start
 
 Ouvrir `http://127.0.0.1:3000/`. En démonstration, les contacts et brouillons créés pendant l’essai restent en mémoire jusqu’au rechargement de la page.
 
+Le bouton **Aide** ouvre le guide de l’écran ou du formulaire en cours. Le panneau donne aussi accès à l’ensemble des guides et à la recherche par mot-clé.
+
 ## Installer sur un PostgreSQL vierge
 
 Utiliser une base PostgreSQL dédiée et un rôle d’installation capable de créer les rôles de compatibilité SQL du moteur. Les droits du rôle d’installation sont distincts des droits du serveur web. L’initialisation applique les migrations du dépôt, charge les données de référence du pays choisi, crée le compte local et ouvre le premier exercice.

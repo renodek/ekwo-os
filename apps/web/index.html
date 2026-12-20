@@ -9,6 +9,18 @@
   <body>
     <div id="app"></div>
     <dialog id="dialog"></dialog>
+    <dialog id="help-dialog" aria-labelledby="help-title">
+      <div class="dialog-head">
+        <h2 id="help-title">Aide Easy Compta</h2>
+        <button class="secondary" type="button" data-help-close>Fermer l’aide</button>
+      </div>
+      <div class="help-tools">
+        <label>Rechercher dans l’aide<input type="search" placeholder="Facture, TVA, abonnement…" autocomplete="off"></label>
+        <button class="secondary" type="button" data-help-index>Tous les guides</button>
+      </div>
+      <div id="help-search-status" class="visually-hidden" role="status"></div>
+      <div id="help-content"></div>
+    </dialog>
     <div id="announcement" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.js"></script>
   </body>

@@ -1,4 +1,5 @@
 import { escape, table, money } from './views.js';
+import { helpButton } from './help.js';
 
 const fiscalGroups = [
   ['A', 'A · Exonéré'], ['B', 'B · Taxable'], ['C', 'C · Exportation'],
@@ -24,6 +25,7 @@ export const mecefMessage = '<p class="form-error" data-mecef-error role="alert"
 function preparation(context) {
   return `<form data-form="mecef">
     <p>Les montants sont repris de la facture comptabilisée. Rattache les lignes d’AIB et de taxe spécifique déjà comptabilisées.</p>
+    ${helpButton('mecef-tax', 'Aide · Choisir la TVA, le groupe de taxation et l’AIB')}
     <div class="form-grid">
       ${context.credit ? '<p>L’origine certifiée détermine si l’avoir est de type FA ou EA.</p>'
         : '<label>Type de vente<select name="type"><option value="FV">Vente locale (FV)</option><option value="EV">Exportation (EV)</option></select></label>'}

@@ -1,6 +1,7 @@
 import './style.css';
 import logo from '../../../docs/brand/easy-compta.png';
 import { icon } from './icons.js';
+import { helpButton } from './help.js';
 import { demoBackend, demoToday, documentState } from './data.js';
 import { pageSize, today } from './shared.js';
 import { integrationResult, integrationsView } from './integrations.js';
@@ -11,6 +12,7 @@ import { escape, shortDate, monthName, sections, label, badge, dashboard, table,
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
+const helpDialog = document.querySelector('#help-dialog');
 const live = document.querySelector('#announcement');
 const demo = demoBackend();
 const periodEnd = (date) => {
@@ -104,6 +106,7 @@ function shell() {
         <button class="icon-btn menu-button" data-action="menu" aria-label="Navigation" aria-expanded="${state.menu}">${icon('menu')}</button>
         <div class="breadcrumbs"><span>Espace comptable</span><span class="slash">/</span><strong>${title}</strong></div>
         <div class="top-actions">${!state.live || state.billing?.access ? `<button class="search" data-action="search">${icon('search', 17)}<span>Rechercher une rubrique</span><kbd>/</kbd></button>` : ''}
+        ${helpButton(state.page)}
         ${state.live ? '<span class="environment live"><i></i> PostgreSQL</span>' : '<button class="environment" data-action="connection"><i></i> Démonstration</button>'}</div>
       </header>
       <main id="content" tabindex="-1">
@@ -229,8 +232,8 @@ function route(page, filter = '', currentWork = false) {
   return load();
 }
 
-function modal(title, contents) {
-  dialog.innerHTML = `<div class="dialog-head"><h2>${title}</h2><button class="icon-btn" type="button" data-action="close" aria-label="Fermer">${icon('close', 20)}</button></div>${contents}`;
+function modal(title, contents, topic = state.page) {
+  dialog.innerHTML = `<div class="dialog-head"><h2>${title}</h2><div class="dialog-actions">${helpButton(topic)}<button class="icon-btn" type="button" data-action="close" aria-label="Fermer">${icon('close', 20)}</button></div></div>${contents}`;
   if (!dialog.open) dialog.showModal();
 }
 const errorLine = '<p class="form-error" role="alert" hidden></p>';
@@ -258,23 +261,23 @@ const changeSession = ({ api, companies, email, billing, live: isLive }, page = 
 };
 
 async function connection() {
-  modal('Connexion et compte', '<p>Chargement des paramètres…</p>');
+  modal('Connexion et compte', '<p>Chargement des paramètres…</p>', 'account');
   const current = dialog.firstElementChild;
   if (state.live) {
-    modal('Connexion et compte', `<p>Dossier PostgreSQL connecté en tant que <strong>${escape(state.email)}</strong>.</p><button class="secondary" data-action="logout">Se déconnecter</button>`);
+    modal('Connexion et compte', `<p>Dossier PostgreSQL connecté en tant que <strong>${escape(state.email)}</strong>.</p><button class="secondary" data-action="logout">Se déconnecter</button>`, 'account');
     return;
   }
   const status = await getStatus().catch(() => ({ configured: false }));
   if (!dialog.open || dialog.firstElementChild !== current) return;
   if (!status.configured) {
-    modal('Connexion PostgreSQL', '<p>Cette instance affiche le dossier de démonstration. La connexion à ton VPS se configure sur le serveur Easy Compta.</p><div class="dialog-footer"><button class="primary" data-action="close">Revenir au dossier</button></div>');
+    modal('Connexion PostgreSQL', '<p>Cette instance affiche le dossier de démonstration. La connexion à ton VPS se configure sur le serveur Easy Compta.</p><div class="dialog-footer"><button class="primary" data-action="close">Revenir au dossier</button></div>', 'account');
     return;
   }
   modal('Connexion PostgreSQL', `<form data-form="login">
     <p>Connecte-toi pour retrouver ton entreprise et ton abonnement.</p>
     <label>Adresse e-mail<input name="email" type="email" autocomplete="username" required></label>
     <label>Mot de passe<input name="password" type="password" autocomplete="current-password" maxlength="512" required></label>
-    ${errorLine}<div class="dialog-footer"><button type="button" class="secondary" data-action="signup">Créer un compte</button><button class="primary">Se connecter</button></div></form>`);
+    ${errorLine}<div class="dialog-footer"><button type="button" class="secondary" data-action="signup">Créer un compte</button><button class="primary">Se connecter</button></div></form>`, 'account');
 }
 
 function registration() {
@@ -284,7 +287,7 @@ function registration() {
     <label>Adresse e-mail<input name="email" type="email" maxlength="254" autocomplete="email" required></label>
     <label>Mot de passe<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="512" required></label>
     ${errorLine}<div class="dialog-footer"><button type="button" class="secondary" data-action="connection">J’ai déjà un compte</button><button class="primary">Démarrer l’essai</button></div>
-  </form>`);
+  </form>`, 'account');
 }
 
 function periodDialog() {
@@ -293,7 +296,7 @@ function periodDialog() {
     <label>Du<input name="from" type="date" required value="${dates.from}"></label>
     <label>Au<input name="to" type="date" required value="${dates.to}"></label></div>
     ${state.page === 'tax' ? '<p class="muted">Sélectionne la cadence de déclaration prévue dans le dossier.</p>' : ''}
-    ${errorLine}<div class="dialog-footer"><button class="primary">Appliquer</button></div></form>`);
+    ${errorLine}<div class="dialog-footer"><button class="primary">Appliquer</button></div></form>`, 'period');
 }
 
 function searchDialog() {
@@ -325,7 +328,7 @@ function contactDialog() {
       <label>Ville<input name="city" maxlength="100" autocomplete="address-level2"></label>
       <label>Code pays (ISO)<input name="country" maxlength="2" pattern="[A-Za-z]{2}" value="${escape(state.company?.country ?? '')}" autocomplete="country"></label>
     </div>${errorLine}<div class="dialog-footer"><button class="primary">Enregistrer le contact</button></div>
-  </form>`);
+  </form>`, 'contacts');
 }
 
 let composition = null;
@@ -359,7 +362,7 @@ async function draftDialog() {
   const company = state.company;
   if (!company) return;
   const api = state.api;
-  modal('Nouvelle facture', '<p>Chargement des contacts et du plan de comptes…</p>');
+  modal('Nouvelle facture', '<p>Chargement des contacts et du plan de comptes…</p>', 'draft');
   const current = dialog.firstElementChild;
   try {
     const options = await api.options(company);
@@ -374,12 +377,12 @@ async function draftDialog() {
         <label>Échéance<input name="due_date" type="date"></label>
         <label hidden>Référence fournisseur<input name="supplier_reference" maxlength="160"></label>
       </div><div id="invoice-lines"></div><button type="button" class="secondary" data-action="add-line">${icon('plus', 16)} Ajouter une ligne</button>
-      ${errorLine}<div class="dialog-footer"><button class="primary">Enregistrer le brouillon</button></div></form>`);
+      ${errorLine}<div class="dialog-footer"><button class="primary">Enregistrer le brouillon</button></div></form>`, 'draft');
     const form = dialog.querySelector('form');
     form.elements.type.value = composition.type;
     compositionFields(form);
   } catch (error) {
-    if (dialog.open && dialog.firstElementChild === current) modal('Nouvelle facture', `<p role="alert">${escape(error.message)}</p>`);
+    if (dialog.open && dialog.firstElementChild === current) modal('Nouvelle facture', `<p role="alert">${escape(error.message)}</p>`, 'draft');
   }
 }
 
@@ -387,7 +390,7 @@ let detail = null;
 async function showDocument(id) {
   const company = state.company;
   const api = state.api;
-  modal('Détail de la facture', '<p>Chargement du document…</p>');
+  modal('Détail de la facture', '<p>Chargement du document…</p>', 'posting');
   const current = dialog.firstElementChild;
   try {
     const result = await api.detail(company, id);
@@ -395,7 +398,7 @@ async function showDocument(id) {
     detail = { ...result, id, company, api };
     renderDetail();
   } catch (error) {
-    if (dialog.open && dialog.firstElementChild === current) modal('Détail du document', `<p role="alert">${escape(error.message)}</p>`);
+    if (dialog.open && dialog.firstElementChild === current) modal('Détail du document', `<p role="alert">${escape(error.message)}</p>`, 'posting');
   }
 }
 
@@ -410,23 +413,27 @@ function renderDetail(confirmed = false) {
       ${rehearsal.length ? table(['Compte', 'Débit', 'Crédit'], rehearsal.map((row) => [plain(row.account_code ?? row.account_id), safeMoney(row.debit), safeMoney(row.credit)])) : ''}` : ''}
     ${detail.mecef ? '<div class="dialog-footer"><button class="secondary" data-action="mecef-open">Facture normalisée e-MECeF</button></div>' : ''}
     ${errorLine}${invoice && doc.state === 'draft' ? `<div class="dialog-footer">
-      <button class="primary" data-action="${confirmed ? 'post' : 'rehearse'}">${confirmed ? 'Confirmer la comptabilisation' : 'Simuler la comptabilisation'}</button></div>` : ''}`);
+      <button class="primary" data-action="${confirmed ? 'post' : 'rehearse'}">${confirmed ? 'Confirmer la comptabilisation' : 'Simuler la comptabilisation'}</button></div>` : ''}`, 'posting');
 }
 
 let mecefView = null;
 function renderMecef(context) {
   mecefView = context;
-  modal('Facture normalisée e-MECeF', mecefPanel(context, detail.doc, detail.api.mecefPdf(detail.company, detail.id)));
+  const status = context.attempt?.state;
+  let topic = 'mecef';
+  if (status === 'certified') topic = 'mecef-certified';
+  else if (status && !context.editable) topic = 'mecef-check';
+  modal('Facture normalisée e-MECeF', mecefPanel(context, detail.doc, detail.api.mecefPdf(detail.company, detail.id)), topic);
 }
 async function showMecef() {
   const selected = detail;
-  modal('Facture normalisée e-MECeF', '<p>Chargement de la demande…</p>');
+  modal('Facture normalisée e-MECeF', '<p>Chargement de la demande…</p>', 'mecef');
   const current = dialog.firstElementChild;
   try {
     const context = await selected.api.mecef(selected.company, selected.id);
     if (dialog.open && dialog.firstElementChild === current) renderMecef(context);
   } catch (error) {
-    if (dialog.open && dialog.firstElementChild === current) modal('Facture normalisée e-MECeF', `<p role="alert">${escape(error.message)}</p>`);
+    if (dialog.open && dialog.firstElementChild === current) modal('Facture normalisée e-MECeF', `<p role="alert">${escape(error.message)}</p>`, 'mecef');
   }
 }
 async function runMecef(action, choices) {
@@ -763,7 +770,7 @@ app.addEventListener('submit', async (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === '/' && (!state.live || state.billing?.access) && !dialog.open && !event.target.matches('input, textarea, select')) {
+  if (event.key === '/' && (!state.live || state.billing?.access) && !dialog.open && !helpDialog.open && !event.target.matches('input, textarea, select')) {
     event.preventDefault();
     searchDialog();
   }
